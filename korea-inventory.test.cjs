@@ -9,6 +9,42 @@ const seeded=()=>{const d=K.seed(initial());delete d.inventory.storagePolicy;ret
 function arrived(){let d=seeded();for(const p of d.inventory.plans)d=K.confirmPlan(d,p.id,'receipt-'+p.product,'2026-10-15','2026-10-15');return d;}
 const stock=(d,p)=>K.snapshot(d,'2026-10-15').rows.find(x=>x.id===p);
 const row=(tracking,product,qty)=>({tracking,product,qty});
+test('Jeju is recognized from destination prefixes, not unrelated mainland street names',()=>{
+ for(const address of ['제주특별자치도 제주시 연동','제주도 서귀포시','제주시 한림읍','서귀포시 대정읍','[63000] 제주특별자치도 제주시'])assert.equal(K.isJeju(address),true);
+ for(const address of ['경기도 고양시 제주식당','서울특별시 제주로 12','',null])assert.equal(K.isJeju(address),false);
+});
+test('a multi-product Jeju waybill adds exactly 3000 once and stores only its region',()=>{
+ const rows=[{...row('jeju','classic',2),address:'제주특별자치도 제주시 테스트길 10'},{...row('jeju','ultra',2),address:'제주특별자치도 제주시 테스트길 10'}];
+ const preview=K.previewShipment(arrived(),rows,'2026-10-15','2026-10-15');assert.equal(preview.parcelCount,1);assert.equal(preview.jejuCount,1);assert.equal(preview.fee,5900);
+ const d=K.ship(arrived(),rows,'2026-10-15','jeju','2026-10-15'),p=d.inventory.shipments[0].packages[0];assert.equal(p.destinationRegion,'jeju');assert.equal(p.address,undefined);
+ const fees=E.calculate(d,'2026-10-15','2026-10-15');assert.equal(fees.parcelFee,5900);assert.equal(fees.jejuFee,3000);
+ assert.equal(K.previewShipment(d,rows,'2026-10-15','2026-10-15').fee,0);
+});
+test('reimporting addresses updates historical fees without repeating stock deductions or moving dates',()=>{
+ const original=K.ship(arrived(),[row('address','classic',2)],'2026-10-15','address','2026-10-16');
+ const rows=[{...row('address','classic',2),address:'서귀포시 테스트길 10'}];const p=K.previewShipment(original,rows,'2026-10-16','2026-10-16');
+ assert.equal(p.parcelCount,0);assert.equal(p.addressUpdates.length,1);assert.equal(p.addressUpdateFee,3000);
+ const d=K.ship(original,rows,'2026-10-16','not-created','2026-10-16');assert.equal(d.inventory.shipments.length,1);assert.equal(d.inventory.shipments[0].date,'2026-10-15');assert.equal(stock(d,'classic').qty,834);assert.equal(stock(d,'box3').qty,479);
+ assert.equal(E.calculate(d,'2026-10-15','2026-10-15').parcelFee,5900);assert.deepEqual(original.inventory.shipments[0].packages[0].address,undefined);
+});
+test('changing a shipment date moves Jeju charges and next-day storage between months without changing stock',()=>{
+ let d=K.ship(K.enableAutoStorage(arrived()),[{...row('date-jeju','ultra',120),address:'제주시 연동'}],'2026-11-30','date-jeju','2026-12-02');const before=JSON.parse(JSON.stringify(d));
+ d=K.changeShipmentDate(d,'date-jeju','2026-12-01','2026-12-02');assert.equal(before.inventory.shipments[0].date,'2026-11-30');assert.deepEqual(d.inventory.shipments[0].packages,before.inventory.shipments[0].packages);
+ assert.equal(E.calculate(d,'2026-11-01','2026-11-30').parcelFee,0);assert.equal(E.calculate(d,'2026-12-01','2026-12-02').parcelFee,5900);
+ assert.equal(K.storageDeductions(d)[0].date,'2026-12-02');assert.equal(K.snapshot(d,'2026-12-02').rows.find(r=>r.id==='ultra').qty,2400);
+ assert.throws(()=>K.changeShipmentDate(d,'date-jeju','2026-12-03','2026-12-02'),/처리일/);
+ assert.throws(()=>K.changeShipmentDate(d,'date-jeju','2026-09-01','2026-12-02'),/부족/);
+ assert.equal(E.calculate(K.cancelShipment(d,'date-jeju'),'2026-12-01','2026-12-02').parcelFee,0);
+});
+test('automatic storage date correction remains possible after an old manual empty-pallet action',()=>{
+ let d=K.ship(arrived(),[row('legacy-date','ultra',120)],'2026-11-03','legacy-date','2026-12-02');d=K.releaseEmpty(d,'2026-11-03','old-manual','2026-12-02');d=K.enableAutoStorage(d);
+ d=K.changeShipmentDate(d,'legacy-date','2026-11-05','2026-12-02');assert.equal(K.storageDeductions(d)[0].date,'2026-11-06');assert.equal(d.inventory.releases[0].date,'2026-11-03');
+});
+test('picking address columns are retained and contradictory addresses are rejected',()=>{
+ const rows=K.parsePickingRows(K.parseDelimited('운송장번호,품목,수량,받는분 주소\n0001,울트라,2,제주시 연동'));
+ assert.equal(rows[0].address,'제주시 연동');assert.equal(K.previewShipment(arrived(),rows,'2026-10-15','2026-10-15').jejuCount,1);
+ assert.throws(()=>K.previewShipment(arrived(),[{...row('conflict','classic',1),address:'제주시 연동'},{...row('conflict','ultra',1),address:'서울시 강남구'}],'2026-10-15','2026-10-15'),/배송주소/);
+});
 test('new inventories enable automatic next-day storage exclusion',()=>{
  assert.equal(K.autoStorage(K.seed(initial())),true);
 });

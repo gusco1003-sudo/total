@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ko">
 <head>
-<script src="./korea-inventory-core.js?v=20261123.1" defer></script>
+<script src="./korea-inventory-core.js?v=20261202.1" defer></script>
 <script src="./jinju-courier-fees.js?v=20261124.1"></script>
 <script src="./jinju-pallet-core.js?v=20261119-vat2"></script>
 <script src="./korea-product-names.js?v=20261119-vat2"></script>
@@ -724,7 +724,7 @@
     const Providence = (() => {
 
 'use strict';
-const RATE={IN:5000,PARCEL:2900,STORAGE:700};
+const RATE={IN:5000,PARCEL:2900,STORAGE:700,JEJU:3000};
 function dayString(d){return d.toISOString().slice(0,10)}
 function today(){const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`}
 function validDate(s){return typeof s==='string'&&/^20\d\d-\d\d-\d\d$|^2100-\d\d-\d\d$/.test(s)&&!isNaN(Date.parse(s))&&dayString(new Date(s+'T00:00:00Z'))===s}
@@ -733,20 +733,21 @@ function initialData(){return {app:'korea-providence',version:1,revision:0,vat:'
 function validateData(d){
  if(!d||d.app!=='korea-providence'||d.version!==1||!['exclusive','inclusive','none'].includes(d.vat)||!Number.isSafeInteger(d.revision)||d.revision<0||!Array.isArray(d.entries)||d.entries.length>100000)throw Error('한국프로바이던스 백업 형식이 아닙니다.');
  const ids=new Set(),changes=new Map();
- for(const e of d.entries){if(!e||typeof e.id!=='string'||!e.id.length||e.id.length>100||ids.has(e.id)||!validDate(e.date)||!['IN','OUT','PARCEL'].includes(e.type)||!Number.isInteger(e.qty)||e.qty<1||e.qty>1000000||typeof e.note!=='string'||e.note.length>200)throw Error('잘못된 기록 또는 중복된 기록이 있습니다.');ids.add(e.id);changes.set(e.date,(changes.get(e.date)||0)+(e.type==='IN'?e.qty:e.type==='OUT'?-e.qty:0));}
+ for(const e of d.entries){if(!e||typeof e.id!=='string'||!e.id.length||e.id.length>100||ids.has(e.id)||!validDate(e.date)||!['IN','OUT','PARCEL'].includes(e.type)||!Number.isInteger(e.qty)||e.qty<1||e.qty>1000000||typeof e.note!=='string'||e.note.length>200)throw Error('잘못된 기록 또는 중복된 기록이 있습니다.');if(e.jejuCount!==undefined&&(e.type!=='PARCEL'||!Number.isSafeInteger(e.jejuCount)||e.jejuCount<0||e.jejuCount>e.qty))throw Error('제주 송장 건수를 확인하세요.');ids.add(e.id);changes.set(e.date,(changes.get(e.date)||0)+(e.type==='IN'?e.qty:e.type==='OUT'?-e.qty:0));}
  let n=0;for(const [date,delta] of [...changes].sort((a,b)=>a[0].localeCompare(b[0]))){n+=delta;if(n<0)throw Error(date+'의 마감 재고가 음수입니다. 입고·출고 수량을 확인하세요.');}
  return d;
 }
 function calculate(d,start,end){
  if(typeof KoreaInventory!=='undefined'&&KoreaInventory.autoStorage(d))d=KoreaInventory.rebuild(d);
  if(!validDate(start)||!validDate(end)||start>end)throw Error('정산 기간을 올바르게 입력하세요.');
- let balance=0,inQty=0,parcelQty=0,pltDays=0;const daily=[],byDate=new Map();
+ let balance=0,inQty=0,parcelQty=0,pltDays=0,jejuQty=0;
+ for(const e of d.entries)if(e.type==='PARCEL'&&e.date>=start&&e.date<=end)jejuQty+=e.jejuCount||0;const daily=[],byDate=new Map();
  for(const e of d.entries){const delta=e.type==='IN'?e.qty:e.type==='OUT'?-e.qty:0;if(e.date<start)balance+=delta;else if(e.date<=end){if(!byDate.has(e.date))byDate.set(e.date,{IN:0,OUT:0,PARCEL:0});byDate.get(e.date)[e.type]+=e.qty;}}
  for(let date=start;date<=end;date=nextDay(date)){const movement=byDate.get(date)||{IN:0,OUT:0,PARCEL:0};balance+=movement.IN-movement.OUT;inQty+=movement.IN;parcelQty+=movement.PARCEL;pltDays+=balance;daily.push({date,inQty:movement.IN,outQty:movement.OUT,balance,fee:balance*RATE.STORAGE});}
- const inFee=inQty*RATE.IN,parcelFee=parcelQty*RATE.PARCEL,storageFee=pltDays*RATE.STORAGE,base=inFee+parcelFee+storageFee;
+ const inFee=inQty*RATE.IN,parcelFee=parcelQty*RATE.PARCEL+jejuQty*RATE.JEJU,storageFee=pltDays*RATE.STORAGE,base=inFee+parcelFee+storageFee;
  let supply=base,tax=0,total=base;if(d.vat==='exclusive'){tax=Math.round(base*.1);total=base+tax}else if(d.vat==='inclusive'){supply=Math.round(base/1.1);tax=base-supply}
  if(![base,supply,tax,total].every(Number.isSafeInteger))throw Error('계산 가능한 금액 범위를 초과했습니다.');
- return {daily,inQty,parcelQty,pltDays,inFee,parcelFee,storageFee,base,supply,tax,total,balance};
+ return {daily,inQty,parcelQty,jejuQty,jejuFee:jejuQty*RATE.JEJU,pltDays,inFee,parcelFee,storageFee,base,supply,tax,total,balance};
 }
 
       return {initialData, validateData, calculate};
@@ -1147,7 +1148,7 @@ function calculate(d,start,end){
             .sort((a,b) => a.date.localeCompare(b.date)).map(e => td([e.date,
               esc(({IN:'입고',OUT:'파렛트 출고',PARCEL:'택배'})[e.type]) + ' · ' + comma(e.qty) +
               (e.type === 'PARCEL' ? '건' : ' PLT') + ' · ' + esc(KoreaProductNames.format(e.note)),
-              comma(e.type === 'IN' ? e.qty * 5000 : e.type === 'PARCEL' ? e.qty * 2900 : 0)])).join('');
+              comma(e.type === 'IN' ? e.qty * 5000 : e.type === 'PARCEL' ? KoreaInventory.parcelFee(e) : 0)])).join('');
         }
         if (!body) body = '<tr><td colspan="3">해당 월 자료가 없습니다.</td></tr>';
       } else if (c.schema === 'orders') {
