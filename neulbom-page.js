@@ -6,7 +6,7 @@ let manualBusy=false,manualRequestKey=crypto.randomUUID();
 let connectionBusy=false;
 const sourceOrigin='https://bless-reshuffle-vest.ngrok-free.dev';
 function status(message,error=false){$('status').textContent=message;$('status').classList.toggle('error',error);}
-function clearData(){epoch++;entryMessage('');$('connectionResult').textContent='';$('connectionResult').hidden=true;data=null;settings={};stock={revision:0};stockDirty=false;manualPreview=null;$('manualForm').reset();$('manualDay').value=C.today();$('manualCommit').disabled=true;$('stockForm').reset();accountData={};$('content').hidden=true;for(const id of ['daily','europlusDaily','entries','manualEntries','sum','accounts'])$(id).replaceChildren();for(const id of ['remaining','hoseRemaining','todayBoxes','todayTotal','monthTotal','europlusRemaining','europlusReceived','europlusOutbound','europlusPeriod'])$(id).textContent='—';$('accountResult').textContent='';$('accountPassword').value='';$('accountResult').hidden=true;}
+function clearData(){epoch++;entryMessage('');$('connectionResult').textContent='';$('connectionResult').hidden=true;data=null;settings={};stock={revision:0};stockDirty=false;manualPreview=null;$('manualForm').reset();$('manualDay').value=C.today();$('manualCommit').disabled=true;$('stockForm').reset();accountData={};$('content').hidden=true;for(const id of ['daily','europlusDaily','entries','manualEntries','sum','accounts'])$(id).replaceChildren();for(const id of ['plusCardQty','plusCardQuality','remaining','hoseRemaining','todayBoxes','todayTotal','monthTotal','europlusRemaining','europlusReceived','europlusOutbound','europlusPeriod'])$(id).textContent='—';$('accountResult').textContent='';$('accountPassword').value='';$('accountResult').hidden=true;}
 async function run(fn){try{await fn();}catch(e){status(e.message||'처리에 실패했습니다.',true);}}
 function amountCell(v){return '<td>'+money(v)+'</td>';}
 function entryMessage(message,error=false){$('entryResult').textContent=message;$('entryResult').classList.toggle('error',error);}
@@ -21,6 +21,8 @@ function render(){
  $('europlusReceived').textContent=money(ep.received)+' 박스';$('europlusOutbound').textContent=money(ep.outbound)+' 박스';
  $('europlusPeriod').textContent=$('from').value+' ~ '+$('to').value+' · 현재 재고는 오늘 기준';
  $('europlusDaily').innerHTML=ep.daily.map(b=>'<tr><td>'+b.date+'</td>'+[b.received,b.outbound,b.remaining].map(amountCell).join('')+'</tr>').join('')||'<tr><td colspan="4">조회 기간에 유로플러스 입출고 기록이 없습니다.</td></tr>';
+ $('plusCardQty').textContent=$('europlusRemaining').textContent;
+ $('plusCardQuality').textContent=$('europlusQuality').textContent;
  $('remaining').textContent=money(current.goods)+' 개';$('remainingQuality').textContent='양품 '+money(current.good)+' / 불량 '+money(current.bad)+'박스';$('hoseRemaining').textContent=money(current.hose)+' 개';
  $('hosePacking').textContent=current.hose<0?money(-current.hose)+'개 부족 · 호스 입고 필요':current.hose_boxes==null?'1박스 = 25개 · 실사 수량 미입력':money(current.hose_boxes)+'박스 + '+money(current.hose_loose)+'개 · 1박스 = 25개';
  $('stockUpdated').textContent=current.updated_at?'재고 실사 저장 '+new Date(current.updated_at).toLocaleString('ko-KR',{timeZone:'Asia/Seoul'}):'입출고 기록 기준 · 재고 실사 미입력';
