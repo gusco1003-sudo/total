@@ -60,7 +60,7 @@ function normalizeInventory(raw){
  if(raw==null)return {revision:0};
  const d=structuredClone(raw);
  if(!integer(d.revision)||d.revision<1||typeof d.updated_at!=='string'||isNaN(Date.parse(d.updated_at)))throw Error('재고 실사 자료를 확인하세요.');
- for(const key of ['goods','hose'])if(d[key]&&(!integer(d[key].quantity)||!Number.isSafeInteger(d[key].baseline)||Math.abs(d[key].baseline)>1000000000||!date(d[key].day)))throw Error('재고 실사 수량을 확인하세요.');
+ for(const key of ['goods','hose','europlus'])if(d[key]&&(!integer(d[key].quantity)||!Number.isSafeInteger(d[key].baseline)||Math.abs(d[key].baseline)>1000000000||!date(d[key].day)))throw Error('재고 실사 수량을 확인하세요.');
  return d;
 }
 function inventory(raw,snapshot,asOf=today()){
@@ -70,14 +70,18 @@ function inventory(raw,snapshot,asOf=today()){
  const bad=returnEffect(normalize(raw),asOf).eurox.bad;
  return {goods,good:goods==null?null:goods-bad,bad,hose,hose_pack:HOSE_PACK,hose_boxes:hose==null||hose<0?null:Math.floor(hose/HOSE_PACK),hose_loose:hose==null||hose<0?null:hose%HOSE_PACK,updated_at:s.updated_at||null};
 }
-function europlus(raw,from,to,asOf=today()){
+function europlus(raw,from,to,asOf=today(),stocktake=null){
  const d=normalize(raw);if(!date(from)||!date(to)||!date(asOf)||from>to||Date.parse(to)-Date.parse(from)>365*86400000)throw Error('조회 기간은 최대 366일로 입력하세요.');
  const active=d.europlus_entries.filter(e=>!e.voided),days={};
  const bucket=day=>days[day]||(days[day]={date:day,received:0,outbound:0,pallets:0,returned:0});
  for(const e of active){const b=bucket(e.day);b[e.kind==='receipt'?'received':'outbound']+=e.goods_boxes;if(e.kind==='outbound')b.pallets+=e.pallets;}
  for(const [day,n] of Object.entries(d.europlus_shipments))bucket(day).outbound+=n;
  for(const r of d.returns)if(r.status==='completed'&&r.product==='europlus')bucket(r.completed_day).returned+=r.boxes;
- function balance(until){return active.some(e=>e.kind==='receipt'&&e.day<=until)?Object.values(days).filter(d=>d.date<=until).reduce((n,d)=>n+d.received+d.returned-d.outbound,0):null;}
+ function balance(until){
+  const net=Object.values(days).filter(d=>d.date<=until).reduce((n,d)=>n+d.received+d.returned-d.outbound,0);
+  if(stocktake && stocktake.day<=until)return stocktake.quantity+net-stocktake.baseline;
+  return active.some(e=>e.kind==='receipt'&&e.day<=until)?net:null;
+ }
  const daily=Object.values(days).filter(d=>d.date>=from&&d.date<=to).sort((a,b)=>b.date.localeCompare(a.date)).map(d=>({...d,remaining:balance(d.date)}));
  return {bad:returnEffect(d,asOf).europlus.bad,good:balance(asOf)==null?null:balance(asOf)-returnEffect(d,asOf).europlus.bad,remaining:balance(asOf),closing:balance(to),daily,received:daily.reduce((n,d)=>n+d.received,0),outbound:daily.reduce((n,d)=>n+d.outbound,0),
   entries:d.europlus_entries.filter(e=>e.day>=from&&e.day<=to).sort((a,b)=>b.day.localeCompare(a.day)||b.id-a.id)};

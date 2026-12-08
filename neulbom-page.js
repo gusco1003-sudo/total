@@ -16,7 +16,7 @@ function allStockEntries(){return [...data.entries.map(e=>({...e,product:'eurox'
 function render(){
  if(!data)return;const today=C.today(),r=C.calculate(data,$('from').value,$('to').value,today),m=C.calculate(data,today.slice(0,7)+'-01',today,today);
  const current=C.inventory(data,stock,today);
- const ep=C.europlus(data,$('from').value,$('to').value,today);
+ const ep=C.europlus(data,$('from').value,$('to').value,today,stock.europlus);
  $('europlusRemaining').textContent=ep.remaining==null?'미등록':money(ep.remaining)+' 박스';$('europlusQuality').textContent='양품 '+money(ep.good)+' / 불량 '+money(ep.bad)+'박스';
  $('europlusReceived').textContent=money(ep.received)+' 박스';$('europlusOutbound').textContent=money(ep.outbound)+' 박스';
  $('europlusPeriod').textContent=$('from').value+' ~ '+$('to').value+' · 현재 재고는 오늘 기준';
