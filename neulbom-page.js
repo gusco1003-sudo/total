@@ -39,7 +39,11 @@ function render(){
  $('period').textContent=$('from').value+' ~ '+$('to').value+' · 택배 '+money(r.parcel_boxes)+'박스 (유록스 '+money(r.eurox_parcel_boxes)+' / 유로플러스 '+money(r.europlus_parcel_boxes)+') · 제주 추가 '+money(r.jeju_boxes)+'건 / '+money(r.jeju_amount)+'원 · 반품 '+money(r.return_invoices)+'건 / '+money(r.return_invoices*2500)+'원 (부가세 포함) · 화물출고 '+money(r.cargo_count)+'건 / '+money(r.cargo_total)+'원 (부가세 포함) · 합계 '+money(r.total)+'원';
  $('entries').innerHTML=allStockEntries().filter(e=>e.day>=$('from').value&&e.day<=$('to').value).sort((a,b)=>b.day.localeCompare(a.day)||b.id-a.id).map(e=>'<tr class="'+(e.voided?'void':'')+'"><td>'+e.day+'</td><td>'+(e.kind==='receipt'?'입고':'화물출고')+(e.voided?' (취소)':'')+'</td><td>'+escapeHTML(e.party)+'</td><td><strong>'+(e.product==='europlus'?'유로플러스':'유록스')+'</strong><br>'+money(e.goods_boxes)+'박스</td>'+amountCell(e.pallets)+'<td>'+(e.product==='europlus'?'제품에 포함':money(e.hose_boxes))+'</td><td class="note">'+escapeHTML(e.note)+'</td>'+(!viewer?'<td><button data-edit="'+e.id+'">수정</button> <button data-void="'+e.id+'">'+(e.voided?'복원':'취소')+'</button></td>':'')+'</tr>').join('')||'<tr><td colspan="8">해당 기간의 기록이 없습니다.</td></tr>';
  $('palletSize').value=settings.boxesPerPallet||'';
- $('manualEntries').innerHTML=data.manual_dispatches.filter(e=>e.day>=$('from').value&&e.day<=$('to').value).sort((a,b)=>b.day.localeCompare(a.day)||b.id-a.id).map(e=>'<tr class="'+(e.voided?'void':'')+'"><td>'+e.day+'</td><td>'+escapeHTML(e.party||'수동 택배')+'</td><td>'+money(e.listed_boxes)+'</td><td>'+money(e.boxes)+'</td><td>'+money(e.eurox_boxes)+'</td><td>'+money(e.europlus_boxes)+'</td><td>'+money(e.hose_pieces)+'</td><td>'+money(e.boxes*2400+(e.jeju_amount||0))+'</td><td>'+escapeHTML(e.note)+'</td>'+(!viewer?'<td>'+(e.voided?'':'<button data-manual-edit="'+e.id+'">수정</button> ')+'<button data-manual="'+e.id+'">'+(e.voided?'복원':'취소')+'</button></td>':'')+'</tr>').join('')||'<tr><td colspan="10">수동 택배 출고 기록이 없습니다.</td></tr>';
+ const manualRows=data.manual_dispatches.filter(e=>e.day>=$('from').value&&e.day<=$('to').value);
+ const toggle=$('toggleManualVoids');
+ if(toggle)toggle.hidden=!manualRows.some(e=>e.voided);
+ const visibleRows=toggle && toggle.getAttribute('aria-expanded')!=='true' ? manualRows.filter(e=>!e.voided) : manualRows;
+ $('manualEntries').innerHTML=visibleRows.sort((a,b)=>b.day.localeCompare(a.day)||b.id-a.id).map(e=>'<tr class="'+(e.voided?'void':'')+'"><td>'+e.day+'</td><td>'+escapeHTML(e.party||'수동 택배')+'</td><td>'+money(e.listed_boxes)+'</td><td>'+money(e.boxes)+'</td><td>'+money(e.eurox_boxes)+'</td><td>'+money(e.europlus_boxes)+'</td><td>'+money(e.hose_pieces)+'</td><td>'+money(e.boxes*2400+(e.jeju_amount||0))+'</td><td>'+escapeHTML(e.note)+'</td>'+(!viewer?'<td>'+(e.voided?'':'<button data-manual-edit="'+e.id+'">수정</button> ')+'<button data-manual="'+e.id+'">'+(e.voided?'복원':'취소')+'</button></td>':'')+'</tr>').join('')||'<tr><td colspan="10">수동 택배 출고 기록이 없습니다.</td></tr>';
 }
 async function load(){
  if(loading||!A.auth.currentUser)return;loading=true;const stamp=epoch;
@@ -147,6 +151,13 @@ $('manualForm').onsubmit=e=>{e.preventDefault();if(manualBusy)return;run(async()
  }catch(e){$('manualResult').textContent=e.name==='TimeoutError'?'서버 응답이 늦습니다. 다시 누르면 같은 요청의 저장 결과를 확인합니다.':e.message;throw e;}
  finally{manualBusy=false;controls.forEach(x=>x.disabled=false);$('manualCommit').disabled=true;}
 });};
+const voidToggle=$('toggleManualVoids');
+if(voidToggle)voidToggle.onclick=()=>{
+ const expanded=voidToggle.getAttribute('aria-expanded')!=='true';
+ voidToggle.setAttribute('aria-expanded',String(expanded));
+ voidToggle.textContent=expanded?'취소 기록 숨기기':'취소 기록 보기';
+ render();
+};
 $('manualEntries').onclick=e=>run(async()=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.manualEdit){await openNeulbomManualEdit(Number(b.dataset.manualEdit));return;}const id=Number(b.dataset.manual),entry=data?.manual_dispatches.find(x=>x.id===id);if(!entry)return;const stamp=epoch;const result=await manualRequest(id+'/void',{revision:entry.revision,voided:!entry.voided});if(stamp!==epoch)return;await showManualSource(result.source);status('수동 택배 출고 상태를 변경했습니다.');});
 $('manualDay').value=C.today();
 $('entryReset').onclick=resetEntry;
