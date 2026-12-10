@@ -127,6 +127,36 @@
   if(!shipment)throw Error('수정할 택배 출고 내역을 찾을 수 없습니다.');
   shipment.date=date;return rebuild(d);
  }
+ function editReceipt(document,record,base,max=kstToday()){
+  const d=requireInventory(document);assertDate(record.date,max);
+  const receipt=d.inventory.receipts.find(r=>r.id===record.id&&!r.cancelled&&!r.openingEntryId);
+  if(!receipt||stableSignature(receipt)!==base)throw Error('입고 내역이 변경되었습니다. 최신 내역에서 다시 수정해 주세요.');
+  const plan=d.inventory.plans.find(p=>p.receivedId===receipt.id);
+  if(plan&&record.date<plan.date)throw Error('입고일은 예정일 이후로 입력해 주세요.');
+  if(plan){plan.product=record.product;plan.palletQty=clone(record.palletQty);}
+  Object.assign(receipt,clone(record));return rebuild(d);
+ }
+ function editShipment(document,id,date,rows,base,max=kstToday()){
+  const d=requireInventory(document);assertDate(date,max);
+  const shipment=d.inventory.shipments.find(s=>s.id===id&&!s.cancelled);
+  if(!shipment||stableSignature(shipment)!==base)throw Error('택배 내역이 변경되었습니다. 최신 내역에서 다시 수정해 주세요.');
+  const {packages}=preparePackages({},rows);
+  const regions=new Map();
+  for(const row of rows){
+   const key=trackingKey(row.tracking),region=row.region;
+   if(!['','jeju','other'].includes(region))throw Error('배송지역은 제주, 제주 외 또는 빈칸으로 입력해 주세요.');
+   if(regions.has(key)&&regions.get(key)!==region)throw Error(key+'의 배송지역을 동일하게 입력해 주세요.');
+   regions.set(key,region);
+  }
+  const originals=new Map(shipment.packages.map(p=>[trackingKey(p.tracking),p]));
+  shipment.packages=packages.map(p=>{
+   const old=originals.get(p.tracking),region=regions.get(p.tracking);
+   const oldRegion=old&&(packageIsJeju(old)?'jeju':old.destinationRegion||((old.address||old.jejuReviewed)?'other':''));
+   if(old&&oldRegion===region)return {...old,tracking:p.tracking,lines:p.lines};
+   return region?{...p,destinationRegion:region}:p;
+  });
+  shipment.date=date;return rebuild(d);
+ }
  function addReturn(document,record,max=kstToday()){
   const d=requireInventory(document);assertDate(record.date,max);const r={...clone(record),lines:linesCanonical(record.lines||[]),jejuCount:record.jejuCount||0,tracking:trackingKey(record.tracking),note:record.note||''};
   const old=d.inventory.returns.find(x=>x.id===r.id);if(old){if(stableSignature(old)===stableSignature(r))return rebuild(d);throw Error('같은 반품 번호의 내용이 다릅니다. 저장된 반품을 확인해 주세요.');}
@@ -154,5 +184,5 @@
   }if(!result.length)throw Error('출고할 상품 행이 없습니다.');return result;
  }
  function stableSignature(v){const canonical=x=>Array.isArray(x)?x.map(canonical):x&&typeof x==='object'?Object.fromEntries(Object.keys(x).sort().map(k=>[k,canonical(x[k])])):x;return JSON.stringify(canonical(v??null));}
- return {catalog,product,isJeju,packageIsJeju,parcelFee,entryFee,returnFee,addReturn,previewReturn,cancelReturn,shipmentFees,JEJU_SURCHARGE,kstToday,seed,normalize,snapshot,rebuild,storageDeductions,enableAutoStorage,autoStorage,addPlan,addReceipt,confirmPlan,cancelReceipt,cancelPlan,previewShipment,ship,changeShipmentDate,cancelShipment,releaseEmpty,cancelRelease,isManagedEntry,matchProduct,trackingKey,parseDelimited,detectHeader,parsePickingRows,stableSignature};
+ return {catalog,product,isJeju,packageIsJeju,parcelFee,entryFee,returnFee,addReturn,previewReturn,cancelReturn,shipmentFees,JEJU_SURCHARGE,kstToday,seed,normalize,snapshot,rebuild,storageDeductions,enableAutoStorage,autoStorage,addPlan,addReceipt,confirmPlan,cancelReceipt,cancelPlan,previewShipment,ship,changeShipmentDate,editShipment,editReceipt,cancelShipment,releaseEmpty,cancelRelease,isManagedEntry,matchProduct,trackingKey,parseDelimited,detectHeader,parsePickingRows,stableSignature};
 });

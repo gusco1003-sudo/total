@@ -1,7 +1,7 @@
 (function(){
  'use strict';
  const K=KoreaInventory,el=id=>document.getElementById(id),html=esc,number=money;
- let sourceRows=[],mapping=null,draftRows=[],workbook=null,page=0,lastPreview=null,editingShipmentId=null;
+ let sourceRows=[],mapping=null,draftRows=[],workbook=null,page=0,lastPreview=null,editingShipment=null,editingReceipt=null;
  const options=(selected='',blank=false)=>(blank?'<option value="">품목 선택</option>':'')+K.catalog.map(p=>'<option value="'+p.id+'"'+(p.id===selected?' selected':'')+'>'+p.name+'</option>').join('');
  const palletText=r=>{const groups=new Map();for(const qty of r.palletQty)groups.set(qty,(groups.get(qty)||0)+1);return [...groups].map(([qty,count])=>number(qty)+K.product(r.product).unit+' × '+count+' PLT').join(' + ');};
  const lineText=lines=>lines.map(l=>K.product(l.product).name+' '+number(l.qty)+K.product(l.product).unit).join(' · ');
@@ -21,13 +21,13 @@
   <div class="tablewrap"><table><thead><tr><th>예정일</th><th>품목</th><th>파렛트별 수량</th><th class="num">총 수량</th><th class="num">PLT</th><th>상태 / 처리</th></tr></thead><tbody id="plannedReceiptBody"></tbody></table></div>
   <details class="kp-details"><summary>추가 입고 / 입고 예정 등록</summary>
    <form id="productReceiptForm"><div class="row"><div><label for="receiptMode">등록 구분</label><select id="receiptMode"><option value="actual">실제 입고</option><option value="planned">입고 예정</option></select></div><div><label for="receiptDate">입고일 / 예정일</label><input type="date" id="receiptDate" required></div><div><label for="receiptProduct">품목</label><select id="receiptProduct">${options()}</select></div></div>
-    <div class="row kp-space"><div class="wide"><label for="receiptPalletQty">파렛트별 수량 (쉼표로 구분)</label><input id="receiptPalletQty" required placeholder="예: 120,120,116"></div><div class="wide"><label for="receiptNote">메모</label><input id="receiptNote" maxlength="200" placeholder="적재 상태, 품목 입고 내용"></div><button class="primary" data-inventory-mutation>입고 등록</button></div><p class="muted">DE)클래식8kg·DE)어트랙8kg·DE)울트라8kg 기준 120개/PLT, 3호 상자 480매/PLT. 실제 적재 수량을 파렛트마다 입력하세요.</p>
+    <div class="row kp-space"><div class="wide"><label for="receiptPalletQty">파렛트별 수량 (쉼표로 구분)</label><input id="receiptPalletQty" required placeholder="예: 120,120,116"></div><div class="wide"><label for="receiptNote">메모</label><input id="receiptNote" maxlength="200" placeholder="적재 상태, 품목 입고 내용"></div><button type="button" id="receiptEditCancel" hidden>수정 취소</button><button class="primary" id="receiptSubmit" data-inventory-mutation>입고 등록</button></div><p class="muted">DE)클래식8kg·DE)어트랙8kg·DE)울트라8kg 기준 120개/PLT, 3호 상자 480매/PLT. 실제 적재 수량을 파렛트마다 입력하세요.</p>
    </form>
   </details>
   <details class="kp-details"><summary>품목 입고 내역</summary><div class="tablewrap"><table><thead><tr><th>입고일</th><th>품목</th><th>수량 / 파렛트</th><th>처리</th></tr></thead><tbody id="productReceiptHistory"></tbody></table></div></details>
  </section>
 
- <section class="panel" aria-labelledby="returnsTitle">
+ <section class="panel" id="returnPanel" aria-labelledby="returnsTitle">
  <div class="panelhead"><h3 id="returnsTitle">반품 등록 / 재고 복원</h3><span class="tag" id="returnPeriodFee"></span></div>
  <form id="returnForm"><div class="row"><div><label for="returnDate">반품 입고일</label><input id="returnDate" type="date" required></div><div><label for="returnTracking">반품 송장번호 (선택)</label><input id="returnTracking" maxlength="100"></div></div>
  <div id="returnLines"></div><button id="returnAddLine" type="button">품목 추가</button>
@@ -45,16 +45,14 @@
   <label class="kp-check" hidden style="display:none"><input type="checkbox" id="pickingReleaseEmpty">빈 파렛트 보관료 자동 차감</label><p class="muted">파렛트가 비워지면 다음 날부터 보관료가 자동 차감됩니다. 출고 취소 시 재고와 보관료도 함께 재계산됩니다.</p>
   <button class="primary" id="pickingApplyBtn" data-inventory-mutation disabled>출고 확정 · 재고 차감</button>
   <p class="muted">송장 1건당 택배비 2,900원, 제주 배송은 송장당 3,000원 추가(부가세 별도), 3호 상자 1매가 자동 반영됩니다. 같은 송장에 여러 상품이 있어도 한 건으로 계산합니다. 이미 등록한 송장은 다시 차감하지 않습니다.</p>
-  <form id="shipmentDateEditor" class="notice" hidden><strong id="shipmentEditLabel"></strong><div class="row"><div><label for="shipmentEditDate">수정할 출고일</label><input type="date" id="shipmentEditDate" required></div><button type="submit" class="primary" data-inventory-mutation>날짜 수정 저장</button><button type="button" id="shipmentEditCancel">수정 취소</button></div><p class="muted">송장과 상품 수량을 유지하며 해당 월 택배비와 빈 파렛트 차감일, 보관료를 다시 계산합니다.</p></form>
+  <form id="shipmentDateEditor" class="notice" hidden><strong id="shipmentEditLabel"></strong><div class="row"><div><label for="shipmentEditDate">출고일</label><input type="date" id="shipmentEditDate" required></div><button type="submit" class="primary" data-inventory-mutation>택배 수정 저장</button><button type="button" id="shipmentEditCancel">수정 취소</button></div><label for="shipmentEditRows">송장별 품목 내역</label><textarea id="shipmentEditRows" rows="8" required></textarea><p class="muted">한 줄에 송장번호, 품목 코드, 수량, 배송지역을 쉼표로 구분해 입력하세요. 배송지역은 제주, 제주 외 또는 빈칸입니다. 품목 코드 ${K.catalog.map(p=>p.id+' ('+p.name+')').join(' · ')}</p></form>
   <details class="kp-details"><summary>택배 출고 / 빈 파렛트 출고 내역</summary><div class="tablewrap"><table><thead><tr><th>일자</th><th>구분</th><th>품목 / 수량</th><th class="num">건수 / PLT</th><th>처리</th></tr></thead><tbody id="productShipmentHistory"></tbody></table></div></details>
  </section>`;
  document.querySelector('main>.grid').before(root);
- el('entryForm').closest('.panel').hidden=true;
- const oldHeading=el('formTitle'),legacyHeading=document.createElement('h4');legacyHeading.id=oldHeading.id;legacyHeading.textContent=oldHeading.textContent;oldHeading.replaceWith(legacyHeading);
  for(const id of ['returnDate','receiptConfirmDate','receiptDate','pickingDate'])el(id).value=today();
  el('returnDate').max=today();el('receiptConfirmDate').max=today();el('pickingDate').max=today();el('receiptDate').max=today();
  function active(){return ready&&!storageBlocked&&!busy&&!loading&&!!data.inventory;}
- function controls(){const locked=!active();for(const b of root.querySelectorAll('[data-inventory-mutation]'))b.disabled=locked||b.dataset.date>today();el('releaseEmptyBtn').disabled=locked||!data.inventory||!K.snapshot(data,today()).pallets.some(p=>!p.remaining&&!p.released);el('pickingApplyBtn').disabled=locked||!lastPreview||!(lastPreview.parcelCount||lastPreview.addressUpdates.length);}
+ function controls(){const locked=!active();for(const b of document.querySelectorAll('#kpInventoryApp [data-inventory-mutation], #logsBody [data-inventory-mutation]'))b.disabled=locked||b.dataset.date>today();el('releaseEmptyBtn').disabled=locked||!data.inventory||!K.snapshot(data,today()).pallets.some(p=>!p.remaining&&!p.released);el('pickingApplyBtn').disabled=locked||!lastPreview||!(lastPreview.parcelCount||lastPreview.addressUpdates.length);}
  function render(){
   if(!ready||!data.inventory){el('productStockBody').innerHTML='<tr><td colspan="5" class="empty">'+(ready?'품목 재고 초기화를 확인하고 있습니다.':'서버 자료를 확인하고 있습니다.')+'</td></tr>';el('inventorySummary').textContent='서버 확인 중';controls();return;}
   const inv=data.inventory,state=K.snapshot(data,today());
@@ -64,28 +62,78 @@
   el('storageDeductionBody').innerHTML=K.storageDeductions(data).map(p=>'<tr><td>'+K.product(p.product).name+'</td><td>'+html((state.pallets.find(x=>x.id===p.palletId)?.date||'')+' 입고 · '+(Number(p.palletId.slice(p.palletId.lastIndexOf('-')+1))+1)+'번')+'</td><td>'+p.emptiedOn+'</td><td>'+p.date+'</td></tr>').join('')||'<tr><td colspan="4">아직 비워진 파렛트가 없습니다.</td></tr>';
   const plans=inv.plans.filter(p=>!p.cancelled).sort((a,b)=>a.date.localeCompare(b.date));
   el('plannedReceiptBody').innerHTML=plans.map(p=>'<tr><td>'+p.date+'</td><td>'+K.product(p.product).name+'</td><td class="kp-wrap">'+palletText(p)+(p.note?'<div class="muted">'+html(KoreaProductNames.format(p.note))+'</div>':'')+'</td><td class="num">'+number(p.palletQty.reduce((n,q)=>n+q,0))+K.product(p.product).unit+'</td><td class="num">'+p.palletQty.length+'</td><td>'+(p.receivedId?'<span class="tag">입고 완료</span>':'<button class="primary" data-inventory-mutation data-date="'+p.date+'" data-confirm-plan="'+p.id+'">입고 확정</button> <button data-inventory-mutation data-cancel-plan="'+p.id+'">예정 취소</button>')+'</td></tr>').join('')||'<tr><td colspan="6" class="empty">입고 예정 내역이 없습니다.</td></tr>';
-  el('productReceiptHistory').innerHTML=[...inv.receipts].reverse().map(r=>'<tr><td>'+r.date+'</td><td>'+K.product(r.product).name+'</td><td>'+number(r.palletQty.reduce((n,q)=>n+q,0))+K.product(r.product).unit+' / '+r.palletQty.length+' PLT</td><td>'+(r.openingEntryId?'기존 입고분':r.cancelled?'취소됨':'<button data-inventory-mutation data-cancel-receipt="'+r.id+'">입고 취소</button>')+'</td></tr>').join('');
+  el('productReceiptHistory').innerHTML=[...inv.receipts].reverse().map(r=>'<tr><td>'+r.date+'</td><td>'+K.product(r.product).name+'</td><td>'+number(r.palletQty.reduce((n,q)=>n+q,0))+K.product(r.product).unit+' / '+r.palletQty.length+' PLT</td><td>'+(r.openingEntryId?'기존 입고분':r.cancelled?'취소됨':'<button data-inventory-mutation data-edit-receipt="'+r.id+'">수정</button> <button class="danger" data-inventory-mutation data-cancel-receipt="'+r.id+'">삭제</button>')+'</td></tr>').join('');
   const history=[...inv.shipments.map(s=>({id:s.id,date:s.date,type:'택배',canEdit:true,lines:lineText(aggregate(s.packages.flatMap(p=>p.lines)))+'<br><span class="muted">기본 '+number(K.shipmentFees(s).baseFee)+'원 + 제주 '+K.shipmentFees(s).jejuCount+'건 '+number(K.shipmentFees(s).jejuFee)+'원</span><details class="kp-shipment-detail"><summary>송장별 내역 보기</summary>'+s.packages.map(p=>'<div><strong>'+html(p.tracking)+'</strong><br>'+lineText(p.lines)+(p.address?'<br>'+html(p.address)+(K.isJeju(p.address)?' <span class="tag">제주 +3,000원</span>':''):p.destinationRegion?'<br><span class="tag">'+(p.destinationRegion==='jeju'?'제주 +3,000원':'제주 외 지역')+'</span>':p.jejuReviewed?'':'<br><span class="muted">배송주소 미등록</span>')+'</div>').join('')+'</details>',qty:s.packages.length+'건',cancelled:s.cancelled,attr:'data-cancel-shipment'})),...inv.releases.map(r=>({id:r.id,date:r.date,type:'기존 수동 출고',lines:'수동 출고 이력 · 보관료는 비워진 다음 날부터 자동 차감',qty:r.palletIds.length+' PLT',cancelled:r.cancelled,attr:'data-cancel-release'}))].sort((a,b)=>b.date.localeCompare(a.date));
-  el('productShipmentHistory').innerHTML=history.map(s=>'<tr><td>'+s.date+'</td><td>'+s.type+'</td><td class="kp-wrap">'+s.lines+'</td><td class="num">'+s.qty+'</td><td>'+(s.cancelled?'취소됨':(s.canEdit?'<button data-inventory-mutation data-edit-shipment="'+s.id+'">날짜 수정</button> ':'')+'<button data-inventory-mutation '+s.attr+'="'+s.id+'">출고 취소</button>')+'</td></tr>').join('')||'<tr><td colspan="5" class="empty">택배 출고 내역이 없습니다.</td></tr>';
-  for(const button of document.querySelectorAll('#logsBody button')){const id=button.dataset.edit||button.dataset.delete,entry=data.entries.find(e=>e.id===id);if(entry&&managed(entry)){button.hidden=true;const cell=button.parentElement;if(!cell.querySelector('.kp-managed-label'))cell.insertAdjacentHTML('beforeend','<span class="muted kp-managed-label">품목 재고 내역에서 관리</span>');}}
+  el('productShipmentHistory').innerHTML=history.map(s=>'<tr><td>'+s.date+'</td><td>'+s.type+'</td><td class="kp-wrap">'+s.lines+'</td><td class="num">'+s.qty+'</td><td>'+(s.cancelled?'취소됨':(s.canEdit?'<button data-inventory-mutation data-edit-shipment="'+s.id+'">수정</button> ':'')+'<button data-inventory-mutation '+s.attr+'="'+s.id+'">삭제</button>')+'</td></tr>').join('')||'<tr><td colspan="5" class="empty">택배 출고 내역이 없습니다.</td></tr>';
+  for(const cell of el('logsBody').querySelectorAll('td:last-child')){
+   const id=cell.querySelector('[data-edit]')?.dataset.edit,entry=data.entries.find(e=>e.id===id);
+   if(!entry||!managed(entry))continue;
+   const [kind,ref]=(entry.inventoryRef||'').split(':');
+   const actions={
+    shipment:[['edit-shipment','수정'],['cancel-shipment','삭제']],
+    receipt:[['edit-receipt','수정'],['cancel-receipt','삭제']],
+    return:[['cancel-return','반품 취소']],
+    release:[['cancel-release','삭제']]
+   }[kind];
+   cell.innerHTML=actions?actions.map(([action,label])=>'<button data-inventory-mutation data-'+action+'="'+html(ref)+'">'+label+'</button>').join(' '):'<span class="muted">재고 기준 내역</span>';
+  }
   el('returnPeriodFee').textContent='조회기간 반품비 '+number(result.returnFee||0)+'원';
   el('returnHistory').innerHTML=[...(inv.returns||[])].sort((a,b)=>b.date.localeCompare(a.date)).map(r=>'<tr><td>'+r.date+'</td><td>'+lineText(r.lines)+(r.tracking?'<br>송장 '+html(r.tracking):'')+(r.note?'<br>'+html(r.note):'')+'</td><td>'+number(r.parcelCount)+'건</td><td>'+number(K.returnFee(r))+'원'+(r.cancelled?' (취소)':'')+'</td><td>'+(r.cancelled?'취소됨':'<button data-inventory-mutation data-cancel-return="'+r.id+'">반품 취소</button>')+'</td></tr>').join('')||'<tr><td colspan="5" class="empty">등록된 반품이 없습니다.</td></tr>';
   returnPreview();previewSummary();controls();
  }
  function aggregate(lines){const totals={};for(const l of lines)totals[l.product]=(totals[l.product]||0)+l.qty;return Object.entries(totals).map(([product,qty])=>({product,qty}));}
  async function save(operation,message){if(!active())return toast('서버 연결과 저장 상태를 먼저 확인해 주세요.');try{const next=operation();if(await commit(next)){toast(message);render();return true;}}catch(e){toast(e.message);el('pickingResult').textContent=e.message;}return false;}
- root.addEventListener('click',async event=>{const b=event.target.closest('button');if(!b)return;const id=crypto.randomUUID();
-  if(b.dataset.editShipment){const shipment=data.inventory.shipments.find(s=>s.id===b.dataset.editShipment&&!s.cancelled);if(!shipment)return;editingShipmentId=shipment.id;el('shipmentEditLabel').textContent=shipment.date+' 출고 / 송장 '+shipment.packages.length+'건 날짜 수정';el('shipmentEditDate').value=shipment.date;el('shipmentEditDate').max=today();el('shipmentDateEditor').hidden=false;el('shipmentDateEditor').scrollIntoView({behavior:'smooth',block:'center'});}
+ async function handleAction(event){const b=event.target.closest('button');if(!b||!active())return;const id=crypto.randomUUID();
+  if(b.dataset.editShipment){
+   const shipment=data.inventory.shipments.find(s=>s.id===b.dataset.editShipment&&!s.cancelled);if(!shipment)return;
+   editingShipment={id:shipment.id,base:K.stableSignature(shipment)};
+   el('shipmentEditLabel').textContent=shipment.date+' 출고 · 송장 '+shipment.packages.length+'건 수정';
+   el('shipmentEditDate').value=shipment.date;el('shipmentEditDate').max=today();
+   el('shipmentEditRows').value=shipment.packages.flatMap(p=>{
+    const region=K.packageIsJeju(p)?'제주':p.destinationRegion||p.address||p.jejuReviewed?'제주 외':'';
+    return p.lines.filter(l=>l.product!=='box3'||l.qty!==1||p.lines.length===1).map(l=>[p.tracking,l.product,l.qty,region].join(','));
+   }).join('\n');
+   el('shipmentDateEditor').hidden=false;el('shipmentDateEditor').scrollIntoView({behavior:'smooth',block:'center'});el('shipmentEditDate').focus({preventScroll:true});
+  }
+  else if(b.dataset.editReceipt){
+   const r=data.inventory.receipts.find(r=>r.id===b.dataset.editReceipt&&!r.cancelled&&!r.openingEntryId);if(!r)return;
+   editingReceipt={id:r.id,base:K.stableSignature(r)};
+   el('receiptMode').value='actual';el('receiptMode').disabled=true;el('receiptDate').max=today();el('receiptDate').value=r.date;
+   el('receiptProduct').value=r.product;el('receiptPalletQty').value=r.palletQty.join(',');el('receiptNote').value=r.note;
+   el('receiptSubmit').textContent='입고 수정 저장';el('receiptEditCancel').hidden=false;
+   el('productReceiptForm').closest('details').open=true;el('productReceiptForm').scrollIntoView({behavior:'smooth',block:'center'});el('receiptDate').focus({preventScroll:true});
+  }
   else if(b.dataset.cancelReturn&&confirm('반품을 취소하면 복원된 상품 재고와 반품비가 함께 취소됩니다. 취소할까요?'))await save(()=>K.cancelReturn(data,b.dataset.cancelReturn),'반품 재고와 반품비를 취소했습니다.');
   else if(b.dataset.confirmPlan)await save(()=>K.confirmPlan(data,b.dataset.confirmPlan,id,el('receiptConfirmDate').value,today()),'품목 입고를 확정했습니다. 입고비와 보관료에 반영되었습니다.');
   else if(b.dataset.cancelPlan&&confirm('이 입고 예정을 취소할까요? 현재 재고와 보관료는 유지됩니다.'))await save(()=>K.cancelPlan(data,b.dataset.cancelPlan),'입고 예정을 취소했습니다.');
   else if(b.dataset.cancelReceipt&&confirm('이 품목 입고를 취소할까요? 관련 상품 출고가 있으면 취소할 수 없습니다.'))await save(()=>K.cancelReceipt(data,b.dataset.cancelReceipt),'품목 입고와 해당 입고비를 취소했습니다.');
   else if(b.dataset.cancelShipment&&confirm('이 피킹리스트로 확정한 송장 전체를 취소하고 상품·상자 재고와 택배비를 되돌릴까요?'))await save(()=>K.cancelShipment(data,b.dataset.cancelShipment),'택배 출고를 취소하고 재고를 복원했습니다.');
   else if(b.dataset.cancelRelease&&confirm('빈 파렛트 출고 처리를 취소하고 보관 수량으로 되돌릴까요?'))await save(()=>K.cancelRelease(data,b.dataset.cancelRelease),'빈 파렛트 출고를 취소했습니다.');
- });
- el('shipmentDateEditor').onsubmit=async event=>{event.preventDefault();if(!editingShipmentId)return;const id=editingShipmentId,date=el('shipmentEditDate').value;if(await save(()=>K.changeShipmentDate(data,id,date,today()),'출고일과 택배비·보관료를 재계산했습니다.')){editingShipmentId=null;el('shipmentDateEditor').hidden=true;}};
- el('shipmentEditCancel').onclick=()=>{editingShipmentId=null;el('shipmentDateEditor').hidden=true;};
- el('productReceiptForm').onsubmit=async event=>{event.preventDefault();const r={id:crypto.randomUUID(),date:el('receiptDate').value,product:el('receiptProduct').value,palletQty:el('receiptPalletQty').value.split(/[,\s]+/).filter(Boolean).map(Number),note:el('receiptNote').value.trim()},planned=el('receiptMode').value==='planned';if(await save(()=>planned?K.addPlan(data,r):K.addReceipt(data,r,today()),planned?'품목 입고 예정을 저장했습니다.':'품목 입고를 저장했습니다.')){el('receiptPalletQty').value='';el('receiptNote').value='';}};
+ }
+ root.addEventListener('click',handleAction);
+ el('logsBody').addEventListener('click',handleAction);
+ el('shipmentDateEditor').onsubmit=async event=>{
+  event.preventDefault();if(!editingShipment)return;
+  const {id,base}=editingShipment,date=el('shipmentEditDate').value;
+  const rows=el('shipmentEditRows').value.trim().split(/\r?\n/).filter(line=>line.trim()).map(line=>{
+   const [tracking,product,qty,region='',...extra]=line.split(',').map(value=>value.trim());
+   return {tracking,product,qty,region:extra.length?'invalid':({'제주':'jeju','제주 외':'other','':''})[region]};
+  });
+  if(await save(()=>K.editShipment(data,id,date,rows,base,today()),'택배 내역을 수정하고 재고와 정산을 다시 계산했습니다.'))el('shipmentEditCancel').click();
+ };
+ el('shipmentEditCancel').onclick=()=>{editingShipment=null;el('shipmentDateEditor').hidden=true;};
+ function resetReceipt(){
+  editingReceipt=null;el('receiptMode').disabled=false;el('receiptSubmit').textContent='입고 등록';el('receiptEditCancel').hidden=true;
+  el('receiptPalletQty').value='';el('receiptNote').value='';
+ }
+ el('receiptEditCancel').onclick=resetReceipt;
+ el('productReceiptForm').onsubmit=async event=>{
+  event.preventDefault();
+  const r={id:editingReceipt?.id||crypto.randomUUID(),date:el('receiptDate').value,product:el('receiptProduct').value,palletQty:el('receiptPalletQty').value.split(/[,\s]+/).filter(Boolean).map(Number),note:el('receiptNote').value.trim()};
+  const planned=el('receiptMode').value==='planned';
+  if(await save(()=>editingReceipt?K.editReceipt(data,r,editingReceipt.base,today()):planned?K.addPlan(data,r):K.addReceipt(data,r,today()),
+   editingReceipt?'입고를 수정하고 재고와 정산을 다시 계산했습니다.':planned?'품목 입고 예정을 저장했습니다.':'품목 입고를 저장했습니다.'))resetReceipt();
+ };
  el('receiptMode').onchange=()=>{if(el('receiptMode').value==='actual')el('receiptDate').max=today();else el('receiptDate').removeAttribute('max');};
  el('releaseEmptyBtn').onclick=async()=>{const count=K.snapshot(data,today()).pallets.filter(p=>!p.remaining&&!p.released).length;if(confirm('빈 파렛트 '+count+'개를 오늘 실제 출고 처리할까요? 오늘부터 보관료에서 제외합니다.'))await save(()=>K.releaseEmpty(data,today(),crypto.randomUUID(),today()),'빈 파렛트 실제 출고를 반영했습니다.');};
  function showMapping(){el('pickingMapping').hidden=!sourceRows.length;if(!sourceRows.length)return;el('pickingHeaderRow').value=mapping.header+1;const cols=sourceRows[mapping.header]||[];const colOptions='<option value="-1">열 선택</option>'+cols.map((name,i)=>'<option value="'+i+'">'+(i+1)+'열 · '+html(String(name))+'</option>').join('');for(const [id,key] of [['trackingColumn','tracking'],['productColumn','product'],['qtyColumn','qty'],['addressColumn','address']]){el(id).innerHTML=colOptions;el(id).value=String(mapping[key]??-1);}el('productColumnWrap').hidden=!!mapping.wide;el('qtyColumnWrap').hidden=!!mapping.wide;el('pickingFormatHint').textContent=mapping.wide?'품목별 수량 열 형식으로 인식했습니다.':'제목 행과 운송장/배송키, 품목, 수량 열을 확인하세요.';}
@@ -120,6 +168,7 @@
  for(const id of ['returnDate','returnJeju','returnTracking','returnNote'])el(id).oninput=returnPreview;
  el('returnForm').onsubmit=async event=>{event.preventDefault();const r=returnRecord();if(await save(()=>K.addReturn(data,r,today()),'반품을 등록하고 상품 재고와 반품비를 반영했습니다.')){returnId=crypto.randomUUID();returnCountManual=false;el('returnForm').reset();el('returnDate').value=today();el('returnLines').replaceChildren();returnLine();render();}};
  returnLine();
- window.KoreaInventoryUI={render,controls,hasDraft:()=>!!(returnRecord().lines.some(l=>l.qty)||el('returnNote').value||el('returnTracking').value||editingShipmentId||draftRows.length||el('receiptPalletQty').value||el('receiptNote').value)};
+ el('openReturns').onclick=()=>{el('returnPanel').scrollIntoView({behavior:'smooth',block:'start'});el('returnDate').focus({preventScroll:true});};
+ window.KoreaInventoryUI={render,controls,hasDraft:()=>!!(returnRecord().lines.some(l=>l.qty)||el('returnNote').value||el('returnTracking').value||editingShipment||editingReceipt||draftRows.length||el('receiptPalletQty').value||el('receiptNote').value)};
  render();
 })();
