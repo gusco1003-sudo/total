@@ -9,6 +9,22 @@ const seeded=()=>{const d=K.seed(initial());delete d.inventory.storagePolicy;ret
 function arrived(){let d=seeded();for(const p of d.inventory.plans)d=K.confirmPlan(d,p.id,'receipt-'+p.product,'2026-10-15','2026-10-15');return d;}
 const stock=(d,p)=>K.snapshot(d,'2026-10-15').rows.find(x=>x.id===p);
 const row=(tracking,product,qty)=>({tracking,product,qty});
+test('return restores units, charges per parcel, preserves boxes and cancels atomically',()=>{
+ let d=K.ship(K.enableAutoStorage(arrived()),[row('out-return','classic',2)],'2026-10-15','out-return','2026-10-16');
+ const before=JSON.stringify(d),r={id:'return-1',date:'2026-10-16',lines:[{product:'classic',qty:2}],parcelCount:1,jejuCount:0,tracking:'R1',note:''};
+ const p=K.previewReturn(d,r,'2026-10-16');assert.equal(p.fee,3400);assert.equal(p.palletsAdded,0);
+ const n=K.addReturn(d,r,'2026-10-16');assert.equal(JSON.stringify(d),before);assert.equal(K.snapshot(n,'2026-10-16').rows.find(p=>p.id==='classic').qty,836);assert.equal(K.snapshot(n,'2026-10-16').rows.find(p=>p.id==='box3').qty,479);
+ assert.equal(E.calculate(n,'2026-10-16','2026-10-16').returnFee,3400);assert.deepEqual(K.addReturn(n,r,'2026-10-16'),n);assert.throws(()=>K.addReturn(n,{...r,id:'duplicate'},'2026-10-16'),/송장/);
+ const cancelled=K.cancelReturn(n,r.id);assert.equal(E.calculate(cancelled,'2026-10-16','2026-10-16').returnFee,0);assert.equal(K.snapshot(cancelled,'2026-10-16').rows.find(p=>p.id==='classic').qty,834);
+});
+test('return overflow adds storage pallets without a second inbound handling fee',()=>{
+ const d=K.enableAutoStorage(arrived()),n=K.addReturn(d,{id:'overflow',date:'2026-10-16',lines:[{product:'ultra',qty:121}],parcelCount:61,jejuCount:1,note:''},'2026-10-16');
+ const fees=E.calculate(n,'2026-10-16','2026-10-16');assert.equal(fees.inFee,0);assert.equal(fees.inQty,2);assert.equal(fees.returnFee,61*3400+3000);assert.equal(fees.balance,32);E.validateData(n);
+ assert.throws(()=>K.addReturn(d,{id:'bad',date:'2026-10-16',lines:[{product:'ultra',qty:0}],parcelCount:1},'2026-10-16'));
+});
+test('return cancellation is blocked when subsequent shipments require the restored units',()=>{
+ let d=K.enableAutoStorage(arrived());d=K.addReturn(d,{id:'dependent',date:'2026-10-16',lines:[{product:'classic',qty:10}],parcelCount:5,note:''},'2026-10-17');d=K.ship(d,[row('dependent-out','classic',846)],'2026-10-17','dependent-out','2026-10-17');const before=JSON.stringify(d);assert.throws(()=>K.cancelReturn(d,'dependent'),/부족/);assert.equal(JSON.stringify(d),before);
+});
 test('Jeju is recognized from destination prefixes, not unrelated mainland street names',()=>{
  for(const address of ['제주특별자치도 제주시 연동','제주도 서귀포시','제주시 한림읍','서귀포시 대정읍','[63000] 제주특별자치도 제주시'])assert.equal(K.isJeju(address),true);
  for(const address of ['경기도 고양시 제주식당','서울특별시 제주로 12','',null])assert.equal(K.isJeju(address),false);
