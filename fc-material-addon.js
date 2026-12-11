@@ -5,6 +5,11 @@ if(!CLIENTS.some(c=>c.key==='fcmaterial')) CLIENTS.unshift({
  defaults:{unloadFee:5000,storageFee:800,vatRate:0.1},
  desc:'하차·상차 5,000원/PLT · 보관 800원/PLT·일', link:'https://ts3pl-wms.onrender.com/manage/fcmaterial'
 });
+if(!CLIENTS.some(c=>c.key==='taeyang3c')) CLIENTS.unshift({
+ key:'taeyang3c',name:'태양3C',emoji:'📦',accent:'#15803d',accentRgb:'21,128,61',
+ schema:'settlement',path:'taeyang3c',defaults:{unloadFee:5000,storageFee:900,vatRate:0.1},
+ desc:'입고·출고 각각 5,000원/PLT · 보관 900원/PLT·일',link:'https://ts3pl-wms.onrender.com/manage/taeyang3c'
+});
     async function loadData(showLoader) {
       if (showLoader) {
         document.getElementById('loader').classList.remove('hidden');
@@ -13,7 +18,7 @@ if(!CLIENTS.some(c=>c.key==='fcmaterial')) CLIENTS.unshift({
 
       const noCache = '?t=' + Date.now();
       const results = await Promise.allSettled(
-        CLIENTS.map(c => c.schema==='neulbom' ? fetchNeulbomForTotal() : fetch(c.dataUrl ? `${c.dataUrl}${noCache}` : `${FIREBASE_BASE}/${c.path}.json${noCache}`, {signal:AbortSignal.timeout(15000)}))
+        CLIENTS.map(c => c.key==='taeyang3c' ? fetchNeulbomForTotal('taeyang3c') : c.schema==='neulbom' ? fetchNeulbomForTotal() : fetch(c.dataUrl ? `${c.dataUrl}${noCache}` : `${FIREBASE_BASE}/${c.path}.json${noCache}`, {signal:AbortSignal.timeout(15000)}))
       );
 
       for (let i = 0; i < CLIENTS.length; i++) {
