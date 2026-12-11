@@ -8,7 +8,7 @@
   const integer=(n,max)=>Number.isSafeInteger(n)&&n>=0&&n<=max;
   function initialData(){return normalize(root.ClientConfig.seed);}
   function normalize(d){
-    if(!d||!['foodtravel','aekyung'].includes(d.app)||d.version!==1)throw Error('거래처 정산 자료 형식을 확인해 주세요.');
+    if(!d||!['foodtravel','aekyung','hestia'].includes(d.app)||d.version!==1)throw Error('거래처 정산 자료 형식을 확인해 주세요.');
     const copy=JSON.parse(JSON.stringify(d));copy.storage=copy.storage||{};copy.works=Object.values(copy.works||{});
     if(!copy.settings||!integer(copy.settings.storageRate,100000000)||copy.settings.vatRate!==0.1)throw Error('보관 단가 또는 부가세 설정을 확인해 주세요.');
     for(const [date,row]of Object.entries(copy.storage))if(!validDate(date)||!row||!integer(row.qty,1000000)||!integer(row.rate,100000000))throw Error('일별 보관 수량과 단가를 확인해 주세요.');

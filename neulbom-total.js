@@ -17,8 +17,8 @@ document.addEventListener('DOMContentLoaded',()=>{
  b.onclick=async()=>{b.disabled=true;try{await NeulbomAuth.auth.signOut();await refreshData(false);}catch(e){s.textContent=e.message;}finally{b.disabled=false;}};
  form.onsubmit=async event=>{event.preventDefault();const submit=event.submitter;submit.disabled=true;try{await NeulbomAuth.loginOwner(form.elements.username.value.trim(),form.elements.password.value);form.elements.password.value='';await refreshData(false);}catch(e){s.textContent='늘봄 로그인 실패: '+e.message;}finally{submit.disabled=false;}};
  NeulbomAuth.auth.onAuthStateChanged(user=>{
-  const ok=NeulbomAuth.owner(user);s.textContent=ok?'늘봄 관리자 연결 완료':'관리자 로그인 전에는 늘봄과 태양3C 금액이 전체 합계에서 제외됩니다.';b.hidden=!ok;form.hidden=ok;form.style.display=ok?'none':'flex';
-  if(!ok){store.taeyang3c={};syncErr.taeyang3c='관리자 로그인이 필요합니다.';store.neulbom={};syncErr.neulbom='늘봄 관리자 로그인이 필요합니다.';calcCache={};}
+  const ok=NeulbomAuth.owner(user);s.textContent=ok?'늘봄 관리자 연결 완료':'관리자 로그인 전에는 늘봄·태양3C·헤스티아 금액이 전체 합계에서 제외됩니다.';b.hidden=!ok;form.hidden=ok;form.style.display=ok?'none':'flex';
+  if(!ok){store.hestia={};syncErr.hestia='관리자 로그인이 필요합니다.';store.taeyang3c={};syncErr.taeyang3c='관리자 로그인이 필요합니다.';store.neulbom={};syncErr.neulbom='늘봄 관리자 로그인이 필요합니다.';calcCache={};}
   if(!document.getElementById('appContent').classList.contains('hidden')){if(!ok)render();refreshData(false);}
  });
 });
