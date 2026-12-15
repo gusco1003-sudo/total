@@ -11,7 +11,7 @@ if(!CLIENTS.some(c=>c.key==='taeyang3c')) CLIENTS.unshift({
  desc:'입고·출고 각각 5,000원/PLT · 보관 900원/PLT·일',link:'https://ts3pl-wms.onrender.com/manage/taeyang3c'
 });
 CLIENTS.unshift({key:'hestia',name:'헤스티아',emoji:'📦',accent:'#d97706',accentRgb:'217,119,6',schema:'costLedger',path:'hestia',desc:'송장별 포장·택배비 및 지역 추가운임 · 부가세 별도',link:'https://ts3pl-wms.onrender.com/manage/hestia'});
-CLIENTS.unshift({key:'riseup',name:'라이즈업',emoji:'📦',accent:'#0d9488',accentRgb:'13,148,136',schema:'costLedger',path:'riseup',desc:'입고 500원/박스 · 택배 3,000원 · 3개 이상 +200원 · 반품 3,500원 · 부가세 별도',link:'https://ts3pl-wms.onrender.com/manage/riseup'});
+CLIENTS.unshift({key:'riseup',name:'라이즈업',emoji:'📦',accent:'#0d9488',accentRgb:'13,148,136',schema:'costLedger',path:'riseup',desc:'입고 500원/박스 · 택배 3,000원 · 작업비 포함 · 반품 건별 입력 · 부가세 별도',link:'https://ts3pl-wms.onrender.com/manage/riseup'});
 async function fetchPortalLedger(key){
  await NeulbomAuth.ready;
  const user=NeulbomAuth.auth.currentUser;
