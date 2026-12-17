@@ -70,9 +70,22 @@ function inventory(raw,snapshot,asOf=today()){
  const bad=returnEffect(normalize(raw),asOf).eurox.bad;
  return {goods,good:goods==null?null:goods-bad,bad,hose,hose_pack:HOSE_PACK,hose_boxes:hose==null||hose<0?null:Math.floor(hose/HOSE_PACK),hose_loose:hose==null||hose<0?null:hose%HOSE_PACK,updated_at:s.updated_at||null};
 }
+// One outbound entry per truck. Keep the second quantity in the synced note.
+function mixedBoxes(e){
+ if(e.product==='europlus'||e.kind!=='outbound'||!e.goods_boxes)return 0;
+ const match=/^\[혼합출고 · 유로플러스 ([1-9][0-9]{0,6})박스\](?: |$)/.exec(e.note||'');
+ return match&&Number(match[1])<=1000000?Number(match[1]):0;
+}
+function mixedNote(qty,note){
+ if(!Number.isInteger(qty)||qty<1||qty>1000000)throw Error('유로플러스 수량을 확인하세요.');
+ const result=('[혼합출고 · 유로플러스 '+qty+'박스] '+note.trim()).trim();
+ if(result.length>500)throw Error('혼합출고 수량을 저장할 수 있도록 메모를 줄여 주세요.');
+ return result;
+}
 function europlus(raw,from,to,asOf=today(),stocktake=null){
  const d=normalize(raw);if(!date(from)||!date(to)||!date(asOf)||from>to||Date.parse(to)-Date.parse(from)>365*86400000)throw Error('조회 기간은 최대 366일로 입력하세요.');
  const active=d.europlus_entries.filter(e=>!e.voided),days={};
+ for(const e of d.entries)if(!e.voided&&mixedBoxes(e))active.push({...e,goods_boxes:mixedBoxes(e),pallets:0});
  const bucket=day=>days[day]||(days[day]={date:day,received:0,outbound:0,pallets:0,returned:0});
  for(const e of active){const b=bucket(e.day);b[e.kind==='receipt'?'received':'outbound']+=e.goods_boxes;if(e.kind==='outbound')b.pallets+=e.pallets;}
  for(const [day,n] of Object.entries(d.europlus_shipments))bucket(day).outbound+=n;
@@ -86,5 +99,5 @@ function europlus(raw,from,to,asOf=today(),stocktake=null){
  return {bad:returnEffect(d,asOf).europlus.bad,good:balance(asOf)==null?null:balance(asOf)-returnEffect(d,asOf).europlus.bad,remaining:balance(asOf),closing:balance(to),daily,received:daily.reduce((n,d)=>n+d.received,0),outbound:daily.reduce((n,d)=>n+d.outbound,0),
   entries:d.europlus_entries.filter(e=>e.day>=from&&e.day<=to).sort((a,b)=>b.day.localeCompare(a.day)||b.id-a.id)};
 }
-const api={RATE,RETURN_RATE,HOSE_PACK,today,date,normalize,calculate,stockNet,normalizeInventory,inventory,europlus,returnEffect};if(typeof module==='object'&&module.exports)module.exports=api;else root.Neulbom=api;
+const api={mixedBoxes,mixedNote,RATE,RETURN_RATE,HOSE_PACK,today,date,normalize,calculate,stockNet,normalizeInventory,inventory,europlus,returnEffect};if(typeof module==='object'&&module.exports)module.exports=api;else root.Neulbom=api;
 })(typeof window==='object'?window:globalThis);
