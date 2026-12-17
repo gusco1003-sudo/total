@@ -192,6 +192,14 @@
         </div>
       </section>
 
+      <section class="flex flex-wrap items-center justify-between gap-3 mb-4 rounded-xl border border-slate-700 bg-slate-900 px-4 py-3 text-sm">
+        <strong>업체 목록 <span id="visibleCount" aria-live="polite" class="text-cyan-300 ml-2"></span></strong>
+        <label class="flex items-center gap-2 cursor-pointer text-slate-200">
+          <input id="hideZeroSales" type="checkbox" class="w-4 h-4 accent-cyan-400" checked>
+          조회 월 매출 0원 숨기기 <span id="zeroCount" class="text-slate-400"></span>
+        </label>
+      </section>
+      <p id="emptyClients" class="hidden text-center text-slate-300 my-6">조회 월에 매출이 있는 업체가 없습니다. 체크를 해제하면 전체 업체를 볼 수 있습니다.</p>
       <section id="clientGrid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5 mb-6"></section>
 
       <section class="mb-6 animate-fadeup">
@@ -929,9 +937,36 @@ function calculate(d,start,end){
       ).join('');
     }
 
+    const hideZeroSales = document.getElementById('hideZeroSales');
+    try { hideZeroSales.checked = localStorage.getItem('total.hideZeroSales') !== 'off'; } catch {}
+    hideZeroSales.addEventListener('change', () => {
+      try { localStorage.setItem('total.hideZeroSales', hideZeroSales.checked ? 'on' : 'off'); } catch {}
+      render();
+    });
+
+    function filterSalesRows(rows) {
+      const zero = rows.filter(({m}) => !m.error && m.total === 0);
+      const hidden = new Set(hideZeroSales.checked ? zero : []);
+      const visible = rows.filter(row => !hidden.has(row));
+      document.getElementById('visibleCount').textContent = visible.length + '/' + rows.length + '개';
+      document.getElementById('zeroCount').textContent = '(' + zero.length + ')';
+      document.getElementById('emptyClients').classList.toggle('hidden',visible.length !== 0);
+      for (const row of rows) {
+        const key = row.client.key;
+        const card = document.getElementById('rev-' + key).closest('#clientGrid > *');
+        const legend = document.getElementById('ratioText-' + key).parentElement;
+        for (const el of [card,legend,document.getElementById('ratio-' + key)]) {
+          if (hidden.has(row)) el.style.display='none';
+          else el.style.removeProperty('display');
+        }
+      }
+      return visible;
+    }
+
     function render() {
       currentMonth = document.getElementById('monthSelector').value || currentMonth;
       const rows = CLIENTS.map(c => ({ client: c, m: calcClient(c, currentMonth) }));
+      const visibleRows = filterSalesRows(rows);
       const confirmed = rows.filter(({ m }) => !m.error);
       const failed = rows.filter(({ m }) => m.error);
       const amount = (m, k) => m.error ? '—' : comma(m[k]);
@@ -982,7 +1017,7 @@ function calculate(d,start,end){
       document.getElementById('ratioLabel').innerText = tSub > 0 ? `${comma(tSub / 10000)}만원 기준` : '데이터 없음';
 
       // 상세 표
-      document.getElementById('detailBody').innerHTML = rows.map(({ client: c, m }) => `
+      document.getElementById('detailBody').innerHTML = visibleRows.map(({ client: c, m }) => `
         <tr>
           <td class="text-left"><span class="inline-block w-2 h-2 rounded-full mr-1.5 align-middle" style="background:${c.accent}"></span>${esc(c.name)}</td>
           <td class="text-right text-slate-300">${amount(m, 'storage')}</td>
@@ -1025,7 +1060,7 @@ function calculate(d,start,end){
       document.getElementById('lastUpdate').innerText =
         `${String(kst.getUTCHours()).padStart(2,'0')}:${String(kst.getUTCMinutes()).padStart(2,'0')}:${String(kst.getUTCSeconds()).padStart(2,'0')} KST`;
 
-      drawCharts(rows);
+      drawCharts(visibleRows);
     }
 
     const tickFmt = v => v >= 100000000 ? (v/100000000).toFixed(1)+'억'
@@ -1078,7 +1113,7 @@ function calculate(d,start,end){
       breakdownChart = new Chart(document.getElementById('breakdownChart'), {
         type: 'bar',
         data: {
-          labels: CLIENTS.map(c => c.name),
+          labels: rows.map(r => r.client.name),
           datasets: [
             { label: '보관료',   data: rows.map(r => r.m.storage ?? null), backgroundColor: '#3b82f6', borderRadius: 4 },
             { label: '출고비',   data: rows.map(r => r.m.outFee ?? null),  backgroundColor: '#10b981', borderRadius: 4 },
