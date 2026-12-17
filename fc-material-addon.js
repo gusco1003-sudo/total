@@ -11,6 +11,7 @@ if(!CLIENTS.some(c=>c.key==='taeyang3c')) CLIENTS.unshift({
  desc:'입고·출고 각각 5,000원/PLT · 보관 900원/PLT·일',link:'https://ts3pl-wms.onrender.com/manage/taeyang3c'
 });
 CLIENTS.unshift({key:'hestia',name:'헤스티아',emoji:'📦',accent:'#d97706',accentRgb:'217,119,6',schema:'costLedger',path:'hestia',desc:'송장별 포장·택배비 및 지역 추가운임 · 부가세 별도',link:'https://ts3pl-wms.onrender.com/manage/hestia'});
+CLIENTS.unshift({key:'jette',name:'제떼 (JETTE)',emoji:'📦',accent:'#12695c',accentRgb:'18,105,92',schema:'settlement',path:'jette',defaults:{unloadFee:4000,storageFee:1000,vatRate:.1},desc:'입고·출고 각각 4,000원/PLT · 보관 1,000원/PLT·일 · 부가세 별도',link:'https://ts3pl-wms.onrender.com/manage/jette'});
 CLIENTS.unshift({key:'riseup',name:'라이즈업',emoji:'📦',accent:'#0d9488',accentRgb:'13,148,136',schema:'costLedger',path:'riseup',desc:'입고 500원/박스 · 택배 3,000원 · 작업비 포함 · 반품 건별 입력 · 부가세 별도',link:'https://ts3pl-wms.onrender.com/manage/riseup'});
 async function fetchPortalLedger(key){
  await NeulbomAuth.ready;
@@ -28,7 +29,7 @@ async function fetchPortalLedger(key){
 
       const noCache = '?t=' + Date.now();
       const results = await Promise.allSettled(
-        CLIENTS.map(c => ['riseup','hestia'].includes(c.key) ? fetchPortalLedger(c.key) : c.key==='taeyang3c' ? fetchNeulbomForTotal('taeyang3c') : c.schema==='neulbom' ? fetchNeulbomForTotal() : fetch(c.dataUrl ? `${c.dataUrl}${noCache}` : `${FIREBASE_BASE}/${c.path}.json${noCache}`, {signal:AbortSignal.timeout(15000)}))
+        CLIENTS.map(c => ['jette','riseup','hestia'].includes(c.key) ? fetchPortalLedger(c.key) : c.key==='taeyang3c' ? fetchNeulbomForTotal('taeyang3c') : c.schema==='neulbom' ? fetchNeulbomForTotal() : fetch(c.dataUrl ? `${c.dataUrl}${noCache}` : `${FIREBASE_BASE}/${c.path}.json${noCache}`, {signal:AbortSignal.timeout(15000)}))
       );
 
       for (let i = 0; i < CLIENTS.length; i++) {
