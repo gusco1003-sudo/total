@@ -536,7 +536,35 @@
     }
 
     // 재고 증감. 택배 출고는 건수가 아니라 deductPlt 만큼만 차감한다.
+/* Rebuild courier pallet deductions from the last physical count. */
+function nineStock(events, through='9999-12-31'){
+  const anchor=events.find(e=>e.stockCorrection?.remainingBoxes!=null);
+  if(!anchor || anchor.date>through)return null;
+  const {remainingBoxes,boxesPerPallet:capacity}=anchor.stockCorrection;
+  if(!Number.isSafeInteger(remainingBoxes)||remainingBoxes<0||!Number.isSafeInteger(capacity)||capacity<=0)return null;
+  let boxes=remainingBoxes;
+  const rows=events.map(e=>({...e}));
+  const start=events.indexOf(anchor);
+  const moves=rows.filter((e,i)=>e.date<=through&&(e.date>anchor.date||(e.date===anchor.date&&i>start)));
+  moves.sort((a,b)=>a.date.localeCompare(b.date)||Number(b.type==='in')-Number(a.type==='in'));
+  const pallets=()=>Math.ceil(boxes/capacity);
+  for(const e of moves){
+    const before=pallets();
+    if(e.type==='in')boxes+=Number(e.qty)*capacity;
+    else if(e.method==='courier'){
+      boxes-=Number(e.shippedBoxes??e.count);
+      e.deductPlt=before-pallets();
+    }else boxes-=Math.min(Number(e.qty)*capacity,boxes);
+    if(boxes<0||!Number.isSafeInteger(boxes)||(e.type==='out'&&e.method!=='courier'&&Number(e.qty)>before))return {invalid:true,rows:events};
+  }
+  return {boxes,pallets:pallets(),last:boxes%capacity||(boxes?capacity:0),rows,capacity};
+}
+
     function settlementEvents(client, data) {
+      if(client.key==='nineblackkitchen'){
+        const rows=toArray(data?.events);
+        return nineStock(rows)?.rows??rows;
+      }
       return toArray(data && data.events).filter(e => client.key !== 'sbnutrition' || e.status !== 'planned');
     }
 
@@ -689,7 +717,9 @@
 
       const subtotal = storage + inFee + outFee + etc;
       const vatRate = settings.vatRate ?? 0.1;
-      return { storage, inFee, outFee, etc, subtotal, vat: subtotal * vatRate, total: subtotal };
+      const stock=client.key==='nineblackkitchen'?nineStock(toArray(data.events),range.to):null;
+      const note=stock?.invalid?'출고 수량 확인 필요':stock?range.to+' 마감 · '+stock.pallets+' PLT · '+stock.boxes+'박스 · 마지막 PLT '+stock.last+'/'+stock.capacity+'박스':'';
+      return { storage, inFee, outFee, etc, subtotal, vat: subtotal * vatRate, total: subtotal, note };
     }
 
     function calcClient(client, month) {
