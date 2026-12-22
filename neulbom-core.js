@@ -1,5 +1,5 @@
 (function(root){'use strict';
-const RATE=2400,RETURN_RATE=2500;
+const RATE=2400,ETHANOL_RATE=2800,RETURN_RATE=2500;
 function date(s){return typeof s==='string'&&/^20\d\d-\d\d-\d\d$/.test(s)&&!isNaN(Date.parse(s))&&new Date(s+'T00:00:00Z').toISOString().slice(0,10)===s;}
 function today(){return new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul'}).format(new Date());}
 function step(s,n=1){return new Date(Date.parse(s+'T00:00:00Z')+n*86400000).toISOString().slice(0,10);}
@@ -44,7 +44,7 @@ function calculate(raw,from,to,asOf=today()){
   return active.some(e=>e.kind==='receipt'&&e.day<=until)?received-parcel-other+returnEffect(d,until).eurox.total:null;
  }
  for(const e of [...d.entries,...d.europlus_entries])if(!e.voided&&e.kind==='outbound'&&e.day>='2026-11-01')bucket(e.day).cargo_count++;
- const daily=[];for(let k=from;k<=to;k=step(k)){const b={...bucket(k)};b.remaining=balance(k);b.return_total=b.return_invoices*RETURN_RATE;b.return_supply=Math.round(b.return_total/1.1);b.parcel_total=b.parcel_boxes*RATE+b.jeju_amount;b.parcel_supply=Math.round(b.parcel_total/1.1);b.cargo_supply=b.cargo_count*5000;b.supply=b.parcel_supply+b.return_supply+b.cargo_supply;b.total=b.parcel_total+b.return_total+b.cargo_count*5500;b.vat=b.total-b.supply;daily.push(b);}
+ const daily=[];for(let k=from;k<=to;k=step(k)){const b={...bucket(k)};b.remaining=balance(k);b.return_total=b.return_invoices*RETURN_RATE;b.return_supply=Math.round(b.return_total/1.1);b.parcel_total=(b.parcel_boxes-b.ethanol_parcel_boxes)*RATE+b.ethanol_parcel_boxes*ETHANOL_RATE+b.jeju_amount;b.parcel_supply=Math.round(b.parcel_total/1.1);b.cargo_supply=b.cargo_count*5000;b.supply=b.parcel_supply+b.return_supply+b.cargo_supply;b.total=b.parcel_total+b.return_total+b.cargo_count*5500;b.vat=b.total-b.supply;daily.push(b);}
  const sum=k=>daily.reduce((n,b)=>n+b[k],0),subtotal=sum('supply'),vat=sum('vat');
  if(!Number.isSafeInteger(subtotal+vat))throw Error('정산 금액 범위를 초과했습니다.');
  return {daily,entries:d.entries.filter(e=>e.day>=from&&e.day<=to).sort((a,b)=>b.day.localeCompare(a.day)||b.id-a.id),storage:0,inFee:0,outFee:sum('parcel_supply'),etc:sum('return_supply')+sum('cargo_supply'),cargo_count:sum('cargo_count'),cargo_supply:sum('cargo_supply'),cargo_total:sum('cargo_count')*5500,return_invoices:sum('return_invoices'),return_boxes:sum('return_boxes'),return_supply:sum('return_supply'),subtotal,vat,total:subtotal+vat,jeju_boxes:sum('jeju_boxes'),jeju_amount:sum('jeju_amount'),parcel_boxes:sum('parcel_boxes'),eurox_parcel_boxes:sum('eurox_parcel_boxes'),europlus_parcel_boxes:sum('europlus_parcel_boxes'),ethanol_parcel_boxes:sum('ethanol_parcel_boxes'),received:sum('received'),other_boxes:sum('other_boxes'),pallets:sum('pallets'),hose_boxes:sum('hose_boxes'),remaining:balance(asOf),closing:balance(to),today_parcels:d.shipments[asOf]||0,updated_at:d.updated_at,warnings:d.warnings};

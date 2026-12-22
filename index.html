@@ -72,7 +72,7 @@
     .num-table td, .num-table th { padding: 0.55rem 0.6rem; border-bottom: 1px solid rgba(148,163,184,0.10); white-space: nowrap; }
     .num-table tbody tr:hover { background: rgba(148,163,184,0.05); }
   </style>
-<script src="./daily-storage-core.js?v=20261119-vat2"></script><script src="./cost-ledger-core.js?v=20261214-riseup"></script><script src="./newhansol-core.js?v=20261119-vat2"></script><script defer src="./fc-material-addon.js?v=20261217-jette"></script><script src="./neulbom-core.js?v=20261207-jeju"></script><script defer src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script><script defer src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script><script defer src="./neulbom-auth.js?v=20261119-vat2"></script><script defer src="./neulbom-total.js?v=20261217-jette"></script></head>
+<script src="./daily-storage-core.js?v=20261119-vat2"></script><script src="./cost-ledger-core.js?v=20261214-riseup"></script><script src="./newhansol-core.js?v=20261119-vat2"></script><script defer src="./fc-material-addon.js?v=20261217-jette"></script><script src="./neulbom-core.js?v=20261223-ethanol-rate"></script><script defer src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script><script defer src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script><script defer src="./neulbom-auth.js?v=20261119-vat2"></script><script defer src="./neulbom-total.js?v=20261217-jette"></script></head>
 <body class="mesh-bg grain text-white min-h-screen">
 
   <div id="pwModal" class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/85 backdrop-blur-md">
@@ -307,7 +307,7 @@
     const ADMIN_PW = "4656";
 
     const CLIENTS = [
-      {key:'neulbom',name:'늘봄',emoji:'🌿',accent:'#10b981',accentRgb:'16,185,129',schema:'neulbom',path:'neulbom_data/source',desc:'한진택배 2,400원/건 · 부가세 포함 · 입출고 재고',link:'./neulbom.html'},
+      {key:'neulbom',name:'늘봄',emoji:'🌿',accent:'#10b981',accentRgb:'16,185,129',schema:'neulbom',path:'neulbom_data/source',desc:'유록스·유로플러스 2,400원 / 에탄올 2,800원 · 부가세 포함',link:'./neulbom.html'},
       {
         key:'foodtravel', name:'푸드트래블', emoji:'📦', accent:'#0891b2', accentRgb:'8,145,178', schema:'costLedger', path:'foodtravel_data', desc:'보관 700원/PLT·일 · 일별 보관 및 기타작업', link: 'https://ts3pl-wms.onrender.com/manage/foodtravel'
       }, {
@@ -750,7 +750,7 @@ function nineStock(events, through='9999-12-31'){
       const range=monthRange(month),d=store[client.key];
       if(!range||!d?.app)return {storage:0,inFee:0,outFee:0,etc:0,subtotal:0,vat:0,total:0};
       const r=Neulbom.calculate(d,range.from,range.to);
-      return {...r,note:'택배 '+comma(r.parcel_boxes)+'건 × 2,400원 (부가세 포함) · 화물출고 건당 5,000원 + 부가세 · 갱신 '+d.updated_at.slice(0,16).replace('T',' ')};
+      return {...r,note:'유록스·유로플러스 '+comma(r.parcel_boxes-r.ethanol_parcel_boxes)+'건 × 2,400원 + 에탄올 '+comma(r.ethanol_parcel_boxes)+'건 × 2,800원 (부가세 포함) · 화물출고 건당 5,000원 + 부가세 · 갱신 '+d.updated_at.slice(0,16).replace('T',' ')};
     }
     function calcDailyLedger(client, month) {
       const range = monthRange(month), data = store[client.key];
@@ -1192,7 +1192,7 @@ function calculate(d,start,end){
       if (c.schema === 'neulbom') {
         head=th(['날짜 / 항목','산출 내역','공급가액']);
         if(range && data.app){const r=Neulbom.calculate(data,range.from,range.to);
-          body=r.daily.filter(d=>d.parcel_boxes).map(d=>td([d.date+' · 한진택배',comma(d.parcel_boxes)+'건 × 2,400원',comma(d.supply)])).join('');
+          body=r.daily.filter(d=>d.parcel_boxes).map(d=>td([d.date+' · 한진택배','일반 '+comma(d.parcel_boxes-d.ethanol_parcel_boxes)+'건 × 2,400원 + 에탄올 '+comma(d.ethanol_parcel_boxes)+'건 × 2,800원',comma(d.supply)])).join('');
           body+=r.entries.filter(e=>!e.voided).map(e=>td([e.day+' · '+(e.kind==='receipt'?'입고':'별도 출고'),esc(e.party)+' · 유록스 '+comma(e.goods_boxes)+'박스 / '+comma(e.pallets)+'PLT / 호스 '+comma(e.hose_boxes)+'박스','0'])).join('');
         }
         if(!body)body='<tr><td colspan="3">해당 월 자료가 없습니다.</td></tr>';
