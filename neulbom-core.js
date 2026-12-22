@@ -19,14 +19,15 @@ function normalize(raw){
  if(typeof d.europlus_shipments!=='object'||Array.isArray(d.europlus_shipments))throw Error('유로플러스 택배 자료를 확인하세요.');
  for(const [day,n] of Object.entries(d.europlus_shipments))if(!date(day)||!integer(n)||n>(d.shipments[day]||0))throw Error('유로플러스 택배 수량을 확인하세요.');
  d.europlus_entries=Array.isArray(d.europlus_entries)?d.europlus_entries:Object.values(d.europlus_entries||{});
- const ids=new Set();for(const e of [...d.entries,...d.europlus_entries]){
+ d.ethanol_entries=Object.values(d.ethanol_entries||{});
+ const ids=new Set();for(const e of [...d.entries,...d.europlus_entries,...d.ethanol_entries]){
   if(!e||!Number.isSafeInteger(e.id)||ids.has(e.id)||!date(e.day)||!['receipt','outbound'].includes(e.kind)||!['goods_boxes','pallets','hose_boxes'].every(k=>integer(e[k]))||![0,1,false,true].includes(e.voided))throw Error('입출고 기록 또는 중복 번호를 확인하세요.');
   ids.add(e.id);
  }
  if(d.europlus_entries.some(e=>e.hose_boxes!==0))throw Error('유로플러스는 호스 포함 제품입니다. 별도 호스 차감 자료를 확인하세요.');
  d.manual_dispatches=Array.isArray(d.manual_dispatches)?d.manual_dispatches:Object.values(d.manual_dispatches||{});
  for(const e of d.manual_dispatches)if(!integer(e.id)||!date(e.day)||!integer(e.boxes)||!integer(e.listed_boxes)||!Number.isSafeInteger(e.revision)||![0,1].includes(e.voided))throw Error('수동 출고 기록을 확인하세요.');
- for(const e of d.manual_dispatches){e.europlus_boxes=e.europlus_boxes??0;e.eurox_boxes=e.eurox_boxes??e.boxes-e.europlus_boxes;e.hose_pieces=e.hose_pieces??e.eurox_boxes;if(![e.europlus_boxes,e.eurox_boxes,e.hose_pieces].every(integer)||e.eurox_boxes+e.europlus_boxes!==e.boxes||e.hose_pieces!==e.eurox_boxes)throw Error('수동 출고 품목별 수량을 확인하세요.');}
+ for(const e of d.manual_dispatches){e.ethanol_boxes=e.ethanol_boxes??0;e.europlus_boxes=e.europlus_boxes??0;e.eurox_boxes=e.eurox_boxes??e.boxes-e.europlus_boxes-e.ethanol_boxes;e.hose_pieces=e.hose_pieces??e.eurox_boxes;if(![e.ethanol_boxes,e.europlus_boxes,e.eurox_boxes,e.hose_pieces].every(integer)||e.eurox_boxes+e.europlus_boxes+e.ethanol_boxes!==e.boxes||e.hose_pieces!==e.eurox_boxes)throw Error('수동 출고 품목별 수량을 확인하세요.');}
  d.returns=Array.isArray(d.returns)?d.returns:Object.values(d.returns||{});d.quality=Array.isArray(d.quality)?d.quality:Object.values(d.quality||{});
  const rt=new Set();for(const r of d.returns){if(!integer(r.id)||!/^\d{10}(?:\d{2})?$/.test(r.tracking)||rt.has(r.tracking)||!['eurox','europlus'].includes(r.product)||!['pending','completed','voided'].includes(r.status)||!integer(r.boxes)||r.boxes<1||!integer(r.good)||!integer(r.bad)||!date(r.day)||(r.status==='completed'&&(!date(r.completed_day)||r.completed_day<r.day||r.good+r.bad!==r.boxes)))throw Error('반품 자료를 확인하세요.');rt.add(r.tracking);}
  for(const q of d.quality)if(!date(q.day)||!['eurox','europlus'].includes(q.product)||!integer(q.boxes))throw Error('불량 재고 자료를 확인하세요.');
@@ -102,5 +103,12 @@ function europlus(raw,from,to,asOf=today(),stocktake=null){
  return {bad:returnEffect(d,asOf).europlus.bad,good:balance(asOf)==null?null:balance(asOf)-returnEffect(d,asOf).europlus.bad,remaining:balance(asOf),closing:balance(to),daily,received:daily.reduce((n,d)=>n+d.received,0),outbound:daily.reduce((n,d)=>n+d.outbound,0),
   entries:d.europlus_entries.filter(e=>e.day>=from&&e.day<=to).sort((a,b)=>b.day.localeCompare(a.day)||b.id-a.id)};
 }
-const api={mixedBoxes,mixedNote,RATE,RETURN_RATE,HOSE_PACK,today,date,normalize,calculate,stockNet,normalizeInventory,inventory,europlus,returnEffect};if(typeof module==='object'&&module.exports)module.exports=api;else root.Neulbom=api;
+function ethanol(raw,asOf=today()){
+ const d=normalize(raw),active=d.ethanol_entries.filter(e=>!e.voided&&e.day<=asOf);
+ const received=active.reduce((n,e)=>n+(e.kind==='receipt'?e.goods_boxes:0),0);
+ const sent=Object.entries(d.ethanol_shipments).reduce((n,[k,v])=>n+(k<=asOf?v:0),0);
+ const outbound=sent+active.reduce((n,e)=>n+(e.kind==='outbound'?e.goods_boxes:0),0);
+ return {received,outbound,remaining:received?received-outbound:null};
+}
+const api={ethanol,mixedBoxes,mixedNote,RATE,RETURN_RATE,HOSE_PACK,today,date,normalize,calculate,stockNet,normalizeInventory,inventory,europlus,returnEffect};if(typeof module==='object'&&module.exports)module.exports=api;else root.Neulbom=api;
 })(typeof window==='object'?window:globalThis);

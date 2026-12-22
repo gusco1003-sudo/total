@@ -24,12 +24,15 @@ function updateEntryProduct(){
    return;
   }
  }
- const plus=$('entryProduct').value==='europlus';$('entryGoodsLabel').textContent=plus?'유로플러스 박스':'유록스 박스';$('entryHoseField').hidden=plus;$('entryHose').disabled=plus;if(plus)$('entryHose').value=0;$('entryProductHelp').textContent=plus?'유로플러스는 호스 포함 제품입니다. 별도 입출고는 유로플러스 재고만 반영합니다. 택배 출고·택배비는 위 피킹리스트 업로드로 반영하세요.':'유록스와 호스 입고·출고를 기록합니다. 호스는 25개입 박스 수로 입력하세요. 99박스는 2,475개입니다. 유록스 택배 출고 시 호스 1개 자동 차감은 유지됩니다.';}
+ const ethanol=$('entryProduct').value==='ethanol',plus=$('entryProduct').value!=='eurox';$('entryGoodsLabel').textContent=ethanol?'에탄올 박스':plus?'유로플러스 박스':'유록스 박스';$('entryHoseField').hidden=plus;$('entryHose').disabled=plus;if(plus)$('entryHose').value=0;$('entryProductHelp').textContent=ethanol?'12병을 1박스로 입력하세요. 택배 출고는 자동 차감됩니다.':plus?'유로플러스는 호스 포함 제품입니다. 별도 입출고는 유로플러스 재고만 반영합니다. 택배 출고·택배비는 위 피킹리스트 업로드로 반영하세요.':'유록스와 호스 입고·출고를 기록합니다. 호스는 25개입 박스 수로 입력하세요. 99박스는 2,475개입니다. 유록스 택배 출고 시 호스 1개 자동 차감은 유지됩니다.';}
 function resetEntry(){editing=null;entryKey=crypto.randomUUID();$('entryForm').reset();$('entryDay').value=C.today();$('entrySave').textContent='기록 추가';entryMessage('');updateEntryProduct();}
-function allStockEntries(){return [...data.entries.map(e=>({...e,product:'eurox'})),...data.europlus_entries.map(e=>({...e,product:'europlus'}))];}
+function allStockEntries(){return [...data.entries.map(e=>({...e,product:'eurox'})),...data.europlus_entries.map(e=>({...e,product:'europlus'})),...Object.values(data.ethanol_entries||{}).map(e=>({...e,product:'ethanol'}))];}
 function render(){
  if(!data)return;const today=C.today(),r=C.calculate(data,$('from').value,$('to').value,today),m=C.calculate(data,today.slice(0,7)+'-01',today,today);
  const current=C.inventory(data,stock,today);
+ const alcohol=C.ethanol(data,today);
+ $('ethanolCard').textContent=alcohol.remaining==null?'미등록':money(alcohol.remaining)+' 박스';
+ $('ethanolInfo').textContent='누적 입고 '+money(alcohol.received)+' / 출고 '+money(alcohol.outbound)+'박스';
  const ep=C.europlus(data,$('from').value,$('to').value,today,stock.europlus);
  $('europlusRemaining').textContent=ep.remaining==null?'미등록':money(ep.remaining)+' 박스';$('europlusQuality').textContent='양품 '+money(ep.good)+' / 불량 '+money(ep.bad)+'박스';
  $('europlusReceived').textContent=money(ep.received)+' 박스';$('europlusOutbound').textContent=money(ep.outbound)+' 박스';
@@ -51,13 +54,13 @@ function render(){
  $('daily').innerHTML=[...r.daily].reverse().map(b=>'<tr><td>'+b.date+'</td>'+[b.received,b.parcel_boxes,b.eurox_parcel_boxes,b.europlus_parcel_boxes,b.ethanol_parcel_boxes,b.jeju_boxes,b.jeju_amount,b.return_invoices,b.return_boxes,b.other_boxes,b.cargo_count,b.cargo_supply,b.hose_boxes*25+b.eurox_parcel_boxes,b.remaining,b.supply,b.vat,b.total].map(amountCell).join('')+'</tr>').join('');
  $('sum').innerHTML='<tr><td>기간 합계</td>'+[r.received,r.parcel_boxes,r.eurox_parcel_boxes,r.europlus_parcel_boxes,r.ethanol_parcel_boxes,r.jeju_boxes,r.jeju_amount,r.return_invoices,r.return_boxes,r.other_boxes,r.cargo_count,r.cargo_supply,r.hose_boxes*25+r.eurox_parcel_boxes,r.closing,r.subtotal,r.vat,r.total].map(amountCell).join('')+'</tr>';
  $('period').textContent=$('from').value+' ~ '+$('to').value+' · 택배 '+money(r.parcel_boxes)+'박스 (유록스 '+money(r.eurox_parcel_boxes)+' / 유로플러스 '+money(r.europlus_parcel_boxes)+' / 에탄올 '+money(r.ethanol_parcel_boxes)+') · 제주 추가 '+money(r.jeju_boxes)+'건 / '+money(r.jeju_amount)+'원 · 반품 '+money(r.return_invoices)+'건 / '+money(r.return_invoices*2500)+'원 (부가세 포함) · 화물출고 '+money(r.cargo_count)+'건 / '+money(r.cargo_total)+'원 (부가세 포함) · 합계 '+money(r.total)+'원';
- $('entries').innerHTML=allStockEntries().filter(e=>e.day>=$('from').value&&e.day<=$('to').value).sort((a,b)=>b.day.localeCompare(a.day)||b.id-a.id).map(e=>'<tr class="'+(e.voided?'void':'')+'"><td>'+e.day+'</td><td>'+(e.kind==='receipt'?'입고':'화물출고')+(e.voided?' (취소)':'')+'</td><td>'+escapeHTML(e.party)+'</td><td><strong>'+(e.product==='europlus'?'유로플러스':'유록스')+'</strong><br>'+money(e.goods_boxes)+'박스'+(C.mixedBoxes(e)?'<br><strong>유로플러스</strong><br>'+money(C.mixedBoxes(e))+'박스':'')+'</td>'+amountCell(e.pallets)+'<td>'+(e.product==='europlus'?'제품에 포함':money(e.hose_boxes))+'</td><td class="note">'+escapeHTML(C.mixedBoxes(e)?e.note.slice(C.mixedNote(C.mixedBoxes(e),'').length).trim():e.note)+'</td>'+(!viewer?'<td><button data-edit="'+e.id+'">수정</button> <button data-void="'+e.id+'">'+(e.voided?'복원':'취소')+'</button></td>':'')+'</tr>').join('')||'<tr><td colspan="8">해당 기간의 기록이 없습니다.</td></tr>';
+ $('entries').innerHTML=allStockEntries().filter(e=>e.day>=$('from').value&&e.day<=$('to').value).sort((a,b)=>b.day.localeCompare(a.day)||b.id-a.id).map(e=>'<tr class="'+(e.voided?'void':'')+'"><td>'+e.day+'</td><td>'+(e.kind==='receipt'?'입고':'화물출고')+(e.voided?' (취소)':'')+'</td><td>'+escapeHTML(e.party)+'</td><td><strong>'+(e.product==='ethanol'?'에탄올':e.product==='europlus'?'유로플러스':'유록스')+'</strong><br>'+money(e.goods_boxes)+'박스'+(C.mixedBoxes(e)?'<br><strong>유로플러스</strong><br>'+money(C.mixedBoxes(e))+'박스':'')+'</td>'+amountCell(e.pallets)+'<td>'+(e.product==='ethanol'?'해당 없음':e.product==='europlus'?'제품에 포함':money(e.hose_boxes))+'</td><td class="note">'+escapeHTML(C.mixedBoxes(e)?e.note.slice(C.mixedNote(C.mixedBoxes(e),'').length).trim():e.note)+'</td>'+(!viewer?'<td><button data-edit="'+e.id+'">수정</button> <button data-void="'+e.id+'">'+(e.voided?'복원':'취소')+'</button></td>':'')+'</tr>').join('')||'<tr><td colspan="8">해당 기간의 기록이 없습니다.</td></tr>';
  $('palletSize').value=settings.boxesPerPallet||'';
  const manualRows=data.manual_dispatches.filter(e=>e.day>=$('from').value&&e.day<=$('to').value);
  const toggle=$('toggleManualVoids');
  if(toggle)toggle.hidden=!manualRows.some(e=>e.voided);
  const visibleRows=toggle && toggle.getAttribute('aria-expanded')!=='true' ? manualRows.filter(e=>!e.voided) : manualRows;
- $('manualEntries').innerHTML=visibleRows.sort((a,b)=>b.day.localeCompare(a.day)||b.id-a.id).map(e=>'<tr class="'+(e.voided?'void':'')+'"><td>'+e.day+'</td><td>'+escapeHTML(e.party||'수동 택배')+'</td><td>'+money(e.listed_boxes)+'</td><td>'+money(e.boxes)+'</td><td>'+money(e.eurox_boxes)+'</td><td>'+money(e.europlus_boxes)+'</td><td>'+money(e.hose_pieces)+'</td><td>'+money(e.boxes*2400+(e.jeju_amount||0))+'</td><td>'+escapeHTML(e.note)+'</td>'+(!viewer?'<td>'+(e.voided?'':'<button data-manual-edit="'+e.id+'">수정</button> ')+'<button data-manual="'+e.id+'">'+(e.voided?'복원':'취소')+'</button></td>':'')+'</tr>').join('')||'<tr><td colspan="10">수동 택배 출고 기록이 없습니다.</td></tr>';
+ $('manualEntries').innerHTML=visibleRows.sort((a,b)=>b.day.localeCompare(a.day)||b.id-a.id).map(e=>'<tr class="'+(e.voided?'void':'')+'"><td>'+e.day+'</td><td>'+escapeHTML(e.party||'수동 택배')+'</td><td>'+money(e.listed_boxes)+'</td><td>'+money(e.boxes)+'</td><td>'+money(e.eurox_boxes)+'</td><td>'+money(e.europlus_boxes)+'</td><td>'+money(e.ethanol_boxes||0)+'</td><td>'+money(e.hose_pieces)+'</td><td>'+money(e.boxes*2400+(e.ethanol_boxes||0)*400+(e.jeju_amount||0))+'</td><td>'+escapeHTML(e.note)+'</td>'+(!viewer?'<td>'+(e.voided?'':'<button data-manual-edit="'+e.id+'">수정</button> ')+'<button data-manual="'+e.id+'">'+(e.voided?'복원':'취소')+'</button></td>':'')+'</tr>').join('')||'<tr><td colspan="11">수동 택배 출고 기록이 없습니다.</td></tr>';
 }
 async function load(){
  if(loading||!A.auth.currentUser)return;loading=true;const stamp=epoch;
@@ -150,7 +153,7 @@ async function showManualSource(raw){
  try{await A.write('neulbom_data/source',normalized);}catch{data=normalized;render();status('기록은 저장됐습니다. 화주 화면 자료는 자동 갱신됩니다.');return false;}
  data=normalized;render();return true;
 }
-$('manualForm').addEventListener('input',()=>{if(manualBusy)return;manualRequestKey=crypto.randomUUID();$('manualResult').textContent='업로드한 송장 행 수만큼 재고 차감과 비용 정산을 반영합니다.';});
+$('manualForm').addEventListener('input',()=>{if(manualBusy)return;manualRequestKey=crypto.randomUUID();$('manualResult').textContent='늘봄 피킹리스트의 신규 송장을 품목별로 반영합니다.';});
 $('manualForm').onsubmit=e=>{e.preventDefault();if(manualBusy)return;run(async()=>{
  manualBusy=true;const stamp=epoch,controls=[...document.querySelectorAll('#manualForm input,#manualForm textarea,#manualForm button')];controls.forEach(x=>x.disabled=true);
  try{
@@ -161,7 +164,7 @@ $('manualForm').onsubmit=e=>{e.preventDefault();if(manualBusy)return;run(async()
   status('출고 기록·재고·비용 정산을 반영하고 있습니다…');$('manualResult').textContent='재고 차감과 비용 정산을 반영하고 있습니다…';
   const result=await manualRequest('upload',body);if(stamp!==epoch)return;
   await showManualSource(result.source);$('manualForm').reset();$('manualDay').value=C.today();manualRequestKey=crypto.randomUUID();
-  $('manualResult').textContent=result.day+' 택배 출고 총 '+money(result.boxes)+'박스 반영 완료 · 유록스 '+money(result.eurox_boxes)+'개 / 호스 '+money(result.hose_pieces)+'개 차감 · 유로플러스 출고 '+money(result.europlus_boxes)+'박스 · 택배비 '+money(result.total)+'원 (부가세 포함)';status('출고 기록·재고·비용 정산을 반영했습니다.');
+  $('manualResult').textContent=result.day+' 택배 출고 총 '+money(result.boxes)+'박스 반영 완료 · 유록스 '+money(result.eurox_boxes)+'개 / 호스 '+money(result.hose_pieces)+'개 차감 · 유로플러스 출고 '+money(result.europlus_boxes)+'박스 · 에탄올 '+money(result.ethanol_boxes||0)+'박스 · 기등록 제외 '+money(result.already||0)+'건 · 타사 제외 '+money(result.other_senders||0)+'건 · 택배비 '+money(result.total)+'원 (부가세 포함)';status('출고 기록·재고·비용 정산을 반영했습니다.');
  }catch(e){$('manualResult').textContent=e.name==='TimeoutError'?'서버 응답이 늦습니다. 다시 누르면 같은 요청의 저장 결과를 확인합니다.':e.message;throw e;}
  finally{manualBusy=false;controls.forEach(x=>x.disabled=false);$('manualCommit').disabled=true;}
 });};
@@ -195,7 +198,7 @@ $('entryForm').onsubmit=e=>{e.preventDefault();if($('entrySave').disabled)return
  if(editing)body.revision=editing.revision;else body.client_key=entryKey;
  const result=await manualRequest('entries'+(editing?'/'+editing.id:''),body,editing?'PUT':'POST');
  if(stamp!==epoch)return;resetEntry();const synced=await showManualSource(result.source);
- const message=body.day+' '+(body.party||'입출고')+' 기록 저장 완료 · '+(body.product==='europlus'?'유로플러스':'유록스')+' '+money(body.goods_boxes)+'박스'+(mixed?' · 유로플러스 '+money(C.mixedBoxes(body))+'박스 · 차량 1대':'')+(body.product==='europlus'?'':' · 호스 '+money(body.hose_boxes)+'박스 ('+money(body.hose_boxes*25)+'개)');
+ const message=body.day+' '+(body.party||'입출고')+' 기록 저장 완료 · '+(body.product==='ethanol'?'에탄올':body.product==='europlus'?'유로플러스':'유록스')+' '+money(body.goods_boxes)+'박스'+(mixed?' · 유로플러스 '+money(C.mixedBoxes(body))+'박스 · 차량 1대':'')+(body.product==='europlus'?'':' · 호스 '+money(body.hose_boxes)+'박스 ('+money(body.hose_boxes*25)+'개)');
  entryMessage(message+(synced?'':' · 화주 화면 자료는 자동 갱신됩니다.'));status(message);
  }catch(e){if(stamp===epoch)entryMessage(e.message||'입출고 기록 저장에 실패했습니다.',true);throw e;}finally{$('entrySave').disabled=false;}
  });};
