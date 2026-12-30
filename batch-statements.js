@@ -26,7 +26,8 @@ const MonthlyBills=(()=>{
    }
    if(key==='neulbom'){
     const eth=r.ethanol_parcel_boxes||0, base=r.parcel_boxes-eth;
-    add('유록스 · 유로플러스',base*2400,base,'건'); add('에탄올 워셔액',eth*2800,eth,'건');
+    const plus=r.europlus_parcel_boxes||0;
+    add('유록스',(base-plus)*2400,base-plus,'박스');add('유로플러스',plus*2400,plus,'박스'); add('에탄올 워셔액',eth*2800,eth,'박스');
     add('제주 추가운임',r.jeju_amount||0,r.jeju_boxes,'건'); add('반품',r.return_invoices*2500,r.return_invoices,'건');
     add('화물 출고',Math.round(r.cargo_supply*1.1),r.cargo_count,'건'); continue;
    }
@@ -36,6 +37,10 @@ const MonthlyBills=(()=>{
    if(k==='컨테이너 하차'){add(k,a,1,'회',short(date)+' · '+(x===40?'40FT':'20FT')+(r.mixed?' 혼적':'')+' 1회 ('+fmt(q)+' PLT 입고)');continue;}
    if(k==='택배'&&key==='riseup'&&a>=3000*q&&q>0&&(a-3000*q)%300===0){
     add('택배 · 기본 작업',3000*q,q,'건');add('에어핏 추가 작업',a-3000*q,(a-3000*q)/300,'개');continue;
+   }
+   if(k==='큰램프 출고'||k==='작은램프 출고'){add(k,a,1,'회 청구');continue;}
+   if(k==='추가비용'||k==='추가 작업'||k==='화물 운송비'||k==='제주 운송'||k==='직접 수령'){
+    add(k,a,0,'',short(date)+' · 해당일 등록 금액');continue;
    }
    if(k==='포장'){add(fmt(q)+'개 포장',a,1,'건');continue;}
    if(k==='택배'||k==='반품'){
@@ -52,7 +57,7 @@ const MonthlyBills=(()=>{
   if(value!==(gross?total:sub)||items.some(r=>r.date<month+'-01'||r.date>end))throw Error(name+' 상세 내역과 합계가 다릅니다. 새로고침 후 확인해 주세요.');
   const days={}, groups=new Map();
   for(const r of items){
-   const day=days[r.date]??={date:r.date,qty:0,storage:0,other:0,labels:new Set()};day.labels.add(r.title);
+   const day=days[r.date]??={date:r.date,qty:0,storage:0,other:0,labels:new Set(),counts:{}};day.labels.add(r.title);day.counts[r.title]=(day.counts[r.title]||0)+r.qty;
    const storage=r.title==='보관료';
    if(storage){day.storage+=r.amount;day.qty+=r.qty;}else day.other+=r.amount;
    const rate=r.qty&&r.unit?Math.round(r.amount/r.qty*1e4)/1e4:0;
@@ -61,15 +66,30 @@ const MonthlyBills=(()=>{
    g.qty+=r.qty;g.amount+=r.amount;g.dates.add(r.date);groups.set(id,g);
   }
   const details=Object.values(days).sort((a,b)=>a.date.localeCompare(b.date));
-  const lines=Array.from(groups.values()).sort((a,b)=>Number(b.title==='보관료')-Number(a.title==='보관료')).map(g=>{
+  const order=['보관료','컨테이너 하차','파렛트 입고','입고비','박스 입고','유록스','유로플러스','에탄올 워셔액','택배 · 기본 작업','에어핏 추가 작업','큰램프 출고','작은램프 출고','택배 출고','제주 추가운임','반품','박스 출고','파렛트 출고','화물 출고','화물 운송비'];
+  const rank=g=>order.indexOf(g.title)<0?100:order.indexOf(g.title);
+  const lines=Array.from(groups.values()).sort((a,b)=>rank(a)-rank(b)||a.hint.localeCompare(b.hint)||a.title.localeCompare(b.title)||a.rate-b.rate).map(g=>{
    const n=g.dates.size;
    let basis=g.hint|| (g.rate?fmt(g.qty)+g.unit+' × '+won(g.rate): (n===1?short([...g.dates][0]):n+'일간')+' · 등록 금액 합산');
    if(g.title==='보관료'){
     const fixed=details.filter(d=>g.dates.has(d.date)).every(d=>Math.abs(d.qty*n-g.qty)<1e-6);
-    basis=(fixed?fmt(g.qty/n)+' PLT × '+n+'일':'매일 보관한 수량')+' × '+won(g.rate)+(fixed?'':' · '+n+'일 합산');
+    basis=(fixed?fmt(g.qty/n)+' PLT × '+n+'일':'일별 보관 수량 합계')+' × '+won(g.rate)+(fixed?'':' · '+n+'일 합산');
    }
    return [g.title,basis,fmt(Math.round(g.amount))];
   });
+  if(key==='jette'){
+   const spans=[];
+   for(const d of details.filter(d=>d.storage)){
+    const prev=spans.at(-1),rate=d.storage/d.qty;
+    if(prev&&Date.parse(d.date)-Date.parse(prev.end)===86400000&&prev.qty===d.qty&&prev.rate===rate){
+     prev.end=d.date;prev.n++;prev.amount+=d.storage;
+    }else spans.push({start:d.date,end:d.date,n:1,qty:d.qty,rate,amount:d.storage});
+   }
+   if(spans.length&&spans.length<=7){
+    const expanded=spans.map(g=>['보관료  '+short(g.start)+(g.n===1?'':' – '+short(g.end)),fmt(g.qty)+' PLT × '+g.n+'일 × '+won(g.rate),fmt(g.amount)]);
+    lines.splice(0,lines.filter(l=>l[0]==='보관료').length,...expanded);
+   }
+  }
   const rule=rules[key]||['일별 보관과 부대 작업','일별 보관 수량과 해당 날짜의 단가를 적용합니다. 추가 작업은 별도로 합산합니다.'];
   return {name,key,month,end,total,sub,vat,gross,value,lines,details,rule};
  }
@@ -107,13 +127,15 @@ const MonthlyBills=(()=>{
     const notes=b.rule.slice(1);if(idx+1<sheets.length)notes.push(sheet.last?'다음 페이지에서 날짜별 산출 내역을 확인할 수 있습니다.':'다음 페이지에 정산 항목이 이어집니다.');
     notes.forEach((s,i)=>t(s,51,y+39+16*i,9.6,0,ink,'left',488));
    }else{
-    const has=b.details.some(d=>d.storage),x=has?[46,218,322,433,549]:[46,410,549];
-    t('비용이 발생한 날짜만 표시합니다.',36,150,10,0,muted);t(basis+'   /   원',559,150,10,0,muted,'right');
+    const has=b.details.some(d=>d.storage);
+    const products=b.key==='neulbom'?['유록스','유로플러스','에탄올 워셔액','제주 추가운임','반품','화물 출고']:b.key==='riseup'?['택배 · 기본 작업','에어핏 추가 작업','박스 입고','반품']:null;
+    const x=products?(b.key==='neulbom'?[46,139,212,277,325,370,422,549]:[46,165,261,343,424,549]):has?[46,218,322,433,549]:[46,410,549];
+    t(b.key==='neulbom'?'제품은 박스 수량입니다. 제주는 택배 중 추가운임 대상 건수입니다.':b.key==='riseup'?'택배와 반품은 건수, 에어핏 추가 작업은 개수로 표시합니다.':'비용이 발생한 날짜만 표시합니다.',36,150,10,0,muted);t(basis+'   /   원',559,150,10,0,muted,'right');
     function cols(a,y,head=false,tot=false){a.forEach((v,i)=>t(v,x[i],9.5+y,9.4,head||tot||i===a.length-1,tot?teal:head?muted:ink,i?'right':'left',i?x[i]-x[i-1]-6:98));}
-    box(36,161,523,22,grey);cols(has?['일자','보관 파렛트','보관료','입출고 및 기타','합계']:['일자','발생 항목','합계'],166,true);
+    box(36,161,523,22,grey);cols(products?(b.key==='neulbom'?['일자','유록스','유로플러스','에탄올','제주','반품','화물','합계']:['일자','택배','에어핏 추가','입고 박스','반품','합계']):has?['일자','보관 파렛트','보관료','입출고 및 기타','합계']:['일자','발생 항목','합계'],166,true);
     let y=183;
-    sheet.rows.forEach((r,i)=>{row(y,18,i);const a=[short(r.date)];if(has)a.push(r.qty?fmt(r.qty)+' PLT':'–',fmt(r.storage),fmt(r.other));else a.push([...r.labels].join(' · '));a.push(fmt(Math.round(r.storage+r.other)));cols(a,y+3);y+=18;});
-    box(36,y,523,25,light);cols(has?[label,'',fmt(sum(sheet.rows,r=>r.storage)),fmt(sum(sheet.rows,r=>r.other)),fmt(b.value)]:[label,'',fmt(b.value)],y+6,false,true);
+    sheet.rows.forEach((r,i)=>{row(y,18,i);const a=[short(r.date)];if(products)a.push(...products.map(k=>fmt(r.counts[k]||0)));else if(has)a.push(r.qty?fmt(r.qty)+' PLT':'–',fmt(r.storage),fmt(r.other));else a.push([...r.labels].join(' · '));a.push(fmt(Math.round(r.storage+r.other)));cols(a,y+3);y+=18;});
+    box(36,y,523,25,light);cols(products?['합계',...products.map(k=>fmt(sum(sheet.rows,r=>r.counts[k]||0))),fmt(b.value)]:has?[label,'',fmt(sum(sheet.rows,r=>r.storage)),fmt(sum(sheet.rows,r=>r.other)),fmt(b.value)]:[label,'',fmt(b.value)],y+6,false,true);
    }
    box(36,785,523,1,grey);t('TS3PL     /     '+b.name+'     ·     '+b.end.replaceAll('-','.')+'까지 집계한 예상 정산액입니다.',36,806,9,0,muted,'left',455);t((idx+1)+'  /  '+sheets.length,559,806,10,1,ink,'right');
    return cv;
@@ -262,10 +284,12 @@ function monthlySource(c,month,range){
   for(const e of toArray(d.entries))push(e.date,({IN:'파렛트 입고',PARCEL:'택배',RETURN:'반품'})[e.type],KoreaInventory.entryFee(e),e.qty,e.jejuCount||0);
  }else if(c.schema==='wms'){
   for(const [date,qty] of Object.entries(buildDailyStorage(month,d,c.pltMode==='pcs')))push(date,'보관료',num(qty)*c.storageRate,num(qty));
+  const names=new Map(toArray(d.inventory).map(i=>[i.id,i.name]));
   for(const l of toArray(d.logs)){
    if(!l?.time)continue;
    const type=String(l.type||'').toUpperCase().trim();
-   const label=type.startsWith('IN')||type==='입고'?'입고비':type.includes('PARCEL')||/\[송장\]\s*[0-9][0-9\- ]{5,30}(?=\s*\||$)/.test(l.memo||'')?'택배 출고':'기타 출고';
+   const name=String(l.itemName||names.get(l.itemId)||'').replaceAll(' ','');
+   const label=type.startsWith('IN')||type==='입고'?'입고비':/화물|운송비/.test(name)?'화물 운송비':key==='lunox'&&name.includes('큰램프')?'큰램프 출고':key==='lunox'&&name.includes('작은램프')?'작은램프 출고':key==='counton'?'택배 · 박스 출고':type.includes('PARCEL')||/\[송장\]\s*[0-9][0-9\- ]{5,30}(?=\s*\||$)/.test(l.memo||'')?'택배 출고':'기타 출고';
    push(String(l.time).slice(0,10),label,num(l.fee));
   }
  }else if(['dailyLedger','costLedger'].includes(c.schema)){
@@ -299,7 +323,7 @@ function monthlySource(c,month,range){
    else if(e.method==='box')push(e.date,'박스 출고',a,num(e.count));
    else push(e.date,'파렛트 출고',a,num(e.qty));
   }
-  for(const r of toArray(d.costs))push(r.date,'추가비용',num(r.amount));
+  for(const r of toArray(d.costs))push(r.date,/제주/.test(r.desc)?'제주 운송':/직접/.test(r.desc)?'직접 수령':/화물|운송|운임|배송|용차|차량|배차/.test(r.desc)?'화물 운송비':'추가 작업',num(r.amount));
  }
  return result;
 }
