@@ -1,0 +1,38 @@
+.ts-modal,.ts-bar{font-family:"Malgun Gothic","Apple SD Gothic Neo",sans-serif;letter-spacing:-.025em;line-height:1.5}
+.ts-bar,.ts-modal .ts-tools,.ts-modal .ts-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.ts-bar{background:#fff;border:1px solid #dae5eb;padding:14px 18px;border-radius:14px;margin-bottom:16px;font-size:14px;color:#123047}
+.ts-bar span,.ts-modal .ts-head span,.ts-modal .ts-status{font-size:12px;color:#52697c}
+.ts-modal .ts-head span,.ts-bar strong,.ts-modal .ts-tools strong{margin-right:auto}
+.ts-bar [role=status]:not(:empty){flex-basis:100%}
+.ts-modal{box-sizing:border-box;position:fixed;inset:0;margin:auto;padding:0;color:#123047;background:#fff;width:min(1080px,96vw);height:min(930px,94dvh);max-width:96vw;max-height:94dvh;border:none;border-radius:18px;overflow:hidden;font-size:14px}
+.ts-modal[open]{display:flex;flex-direction:column}
+.ts-modal::backdrop{background:#071e34ac}
+.ts-modal.ts-one{width:min(780px,96vw)}
+.ts-modal *{box-sizing:border-box}
+.ts-billing{overflow:hidden!important}
+.ts-modal .ts-head{border-bottom:1px solid #deeaef;padding:14px 20px}
+.ts-modal .ts-head strong{font-size:18px}
+.ts-modal button,.ts-bar button{display:inline-flex;justify-content:center;align-items:center;background:white;color:#194158;border:1px solid #d3e0e7;border-radius:9px;padding:9px 13px;font:inherit;font-weight:700;font-size:13px;cursor:pointer;min-height:34px}
+.ts-modal button:hover,.ts-bar button:hover{background:#e4f2ef;color:#006457}
+.ts-modal .ts-main,.ts-bar .ts-main{background:#006e62;color:white;border-color:#006e62}
+.ts-modal .ts-main:hover,.ts-bar .ts-main:hover{background:#00554b;color:white}
+.ts-modal button:disabled{opacity:.5;cursor:default}
+.ts-modal .ts-grid{display:flex;flex:1;min-height:0}
+.ts-modal .ts-choose,.ts-modal .ts-right{display:flex;flex-direction:column;gap:10px;padding:16px;min-height:0;min-width:0}
+.ts-modal .ts-right{background:#eef3f6;flex:1}
+.ts-modal .ts-choose{width:334px}
+.ts-modal .ts-choose input[type=search]{width:100%;background:#f5f8fa;border:1px solid #dde7ec;color:#13344a;border-radius:8px;padding:11px}
+.ts-modal .ts-list,.ts-modal .ts-paper{overflow:auto;flex:1;min-height:0}
+.ts-modal .ts-entry:not([hidden]){display:flex;align-items:center;border-bottom:1px solid #e7edf0;padding-left:8px}
+.ts-modal .ts-entry input{width:16px;height:16px;accent-color:#007265}
+.ts-modal .ts-entry button{background:transparent;display:flex;flex:1;justify-content:space-between;border:none;padding:13px 9px}
+.ts-modal .ts-active{background:#e4f5f0;border-radius:8px}
+.ts-modal .ts-paper canvas{width:100%;height:auto;display:block;margin-bottom:12px}
+.ts-modal .ts-status:not(:empty){padding:10px 16px;overflow-wrap:anywhere}
+@media(max-width:760px){.ts-modal .ts-grid{flex-direction:column}.ts-modal .ts-choose{height:43%;width:100%;display:grid;grid-template-columns:1fr auto;grid-template-rows:auto 1fr auto;gap:5px}.ts-modal .ts-list{grid-column:1/-1}.ts-modal .ts-tools{gap:4px}.ts-modal .ts-tools strong{font-size:12px}.ts-modal button{font-size:11px;padding:6px}.ts-modal .ts-choose,.ts-modal .ts-right{padding:8px}.ts-modal .ts-head{padding:8px}.ts-modal .ts-head strong{font-size:14px}.ts-modal .ts-sum{font-size:11px;align-self:center}}
+@media print{
+ body.ts-billing,body.ts-billing .ts-modal[open],body.ts-billing .ts-grid,body.ts-billing .ts-right,body.ts-billing .ts-paper{display:block!important;position:static!important;overflow:visible!important;margin:0!important;padding:0!important;height:auto!important;width:100%!important;max-width:none!important;max-height:none!important;border:none!important;border-radius:0!important;background:white!important}
+ body.ts-billing>*:not(.ts-modal),body.ts-billing .ts-modal::backdrop,body.ts-billing .ts-modal .ts-head,body.ts-billing .ts-modal .ts-tools,body.ts-billing .ts-modal .ts-status,body.ts-billing .ts-modal .ts-choose,.ts-bar{display:none!important}
+ body.ts-billing .ts-paper canvas{width:100%!important;max-height:99vh!important;object-fit:contain;margin:0!important;break-inside:avoid}
+ body.ts-billing .ts-paper canvas+canvas{break-before:page}
+}

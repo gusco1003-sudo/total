@@ -72,7 +72,7 @@
     .num-table td, .num-table th { padding: 0.55rem 0.6rem; border-bottom: 1px solid rgba(148,163,184,0.10); white-space: nowrap; }
     .num-table tbody tr:hover { background: rgba(148,163,184,0.05); }
   </style>
-<script src="./daily-storage-core.js?v=20261119-vat2"></script><script src="./cost-ledger-core.js?v=20261214-riseup"></script><script src="./newhansol-core.js?v=20261119-vat2"></script><script defer src="./fc-material-addon.js?v=20261217-jette"></script><script src="./neulbom-core.js?v=20261223-private-returns"></script><script defer src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script><script defer src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script><script defer src="./neulbom-auth.js?v=20261119-vat2"></script><script defer src="./neulbom-total.js?v=20261217-jette"></script></head>
+<script src="./daily-storage-core.js?v=20261119-vat2"></script><script src="./cost-ledger-core.js?v=20261214-riseup"></script><script src="./newhansol-core.js?v=20261119-vat2"></script><script defer src="./fc-material-addon.js?v=20261217-jette"></script><script src="./neulbom-core.js?v=20261223-private-returns"></script><script defer src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script><script defer src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script><script defer src="./neulbom-auth.js?v=20261119-vat2"></script><script defer src="./neulbom-total.js?v=20261217-jette"></script><link rel="stylesheet" href="./statement.css?v=monthly1"></head>
 <body class="mesh-bg grain text-white min-h-screen">
 
   <div id="pwModal" class="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/85 backdrop-blur-md">
@@ -220,9 +220,9 @@
               <h3 class="font-display font-bold text-base">화주별 정산 상세</h3>
               <p class="text-[10px] text-slate-500">선택 월 · 개별 정산 앱과 동일한 계산식</p>
             </div>
-            <button id="batchStatements" type="button" class="bg-cyan-700 hover:bg-cyan-600 disabled:opacity-50 rounded-lg px-3 py-2 text-xs font-bold text-white">정산서 일괄 발급 (PDF)</button><button onclick="exportCsv()" class="bg-slate-800 border border-slate-700 hover:border-cyan-600 rounded-lg px-3 py-2 text-[11px] font-bold text-slate-200 transition">CSV 내보내기</button>
+            <button id="chooseStatements" type="button" class="bg-slate-800 hover:bg-slate-700 rounded-lg px-3 py-2 text-xs font-bold text-white">미리보기 · 선택 발급</button><button id="batchStatements" type="button" class="bg-cyan-700 hover:bg-cyan-600 disabled:opacity-50 rounded-lg px-3 py-2 text-xs font-bold text-white">정산서 일괄 발급 (ZIP)</button><button onclick="exportCsv()" class="bg-slate-800 border border-slate-700 hover:border-cyan-600 rounded-lg px-3 py-2 text-[11px] font-bold text-slate-200 transition">CSV 내보내기</button>
           </div>
-          <p id="batchStatus" role="status" class="text-xs text-cyan-300 mb-3">선택한 월의 전체 업체 정산서를 PDF 한 파일로 발급합니다. 이번 달은 오늘까지 계산합니다.</p><div class="overflow-x-auto -mx-2 px-2">
+          <p id="batchStatus" role="status" class="text-xs text-cyan-300 mb-3">매출 0원 업체 제외 · 업체별 PDF를 ZIP으로 다운로드합니다. 이번 달은 오늘까지 계산합니다.</p><div class="overflow-x-auto -mx-2 px-2">
             <table class="num-table w-full text-[11px] sm:text-xs font-mono-num">
               <thead>
                 <tr class="text-left">
@@ -235,7 +235,7 @@
                   <th class="text-right">부가세</th>
                   <th class="text-right">합계</th>
                   <th class="text-center">연동</th>
-                  <th class="text-center">근거</th>
+                  <th class="text-center">근거 · 정산서</th>
                 </tr>
               </thead>
               <tbody id="detailBody"></tbody>
@@ -1059,7 +1059,7 @@ function calculate(d,start,end){
           <td class="text-right text-slate-400">${amount(m, 'vat')}</td>
           <td class="text-right text-amber-200 font-bold">${amount(m, 'total')}</td>
           <td class="text-center">${m.error ? '<span class="text-rose-400" title="' + esc(m.error) + '">확인 필요</span>' : '<span class="text-emerald-500">정상</span>'}</td>
-          <td class="text-center"><button onclick="openDetail('${c.key}')" class="text-cyan-400 hover:text-cyan-300 underline underline-offset-2">근거</button></td>
+          <td class="text-center"><button onclick="openDetail('${c.key}')" class="text-cyan-400 hover:text-cyan-300 underline underline-offset-2">근거</button> ${!m.error&&m.total>0?'<button type="button" class="text-emerald-300 ml-2 underline" data-statement="'+c.key+'">정산서</button>':''}</td>
         </tr>`).join('');
 
       document.getElementById('detailFoot').innerHTML = `
@@ -1373,5 +1373,5 @@ function calculate(d,start,end){
       }, 10000);
     });
   </script>
-<script src="./statement-pdf.js?v=20261119-vat2"></script><script src="./batch-statements.js?v=20261119-vat2"></script><script src="./jinju-stock-core.js?v=20261119-vat2"></script><script src="./jinju-inventory-view.js?v=20261119-vat2"></script></body>
+<script src="./batch-statements.js?v=monthly1"></script><script src="./jinju-stock-core.js?v=20261119-vat2"></script><script src="./jinju-inventory-view.js?v=20261119-vat2"></script></body>
 </html>
