@@ -580,6 +580,7 @@ function nineStock(events, through='9999-12-31'){
     function eventFee(settings, e, clientKey) {
       if (!e) return 0;
       if (e.type === 'in') {
+        if (clientKey === 'jinjubulgyosa' && Number.isSafeInteger(e.unloadFeeOverride) && e.unloadFeeOverride >= 0) return e.unloadFeeOverride;
         if (settings.containerFee) {                       // 컨테이너 회차당 고정비
           const size = e.containerSize || '20ft';
           return num(settings.containerFee[size]);
